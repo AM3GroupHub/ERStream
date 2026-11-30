@@ -10,7 +10,7 @@
   <a href="CITATION.cff"><img alt="Cite ERStream" src="https://img.shields.io/badge/cite-CITATION.cff-6E5494"></a>
   <a href="https://github.com/AM3GroupHub/mace-er"><img alt="MACE-ER models: mace-er" src="https://img.shields.io/badge/MACE--ER-mace--er-181717?logo=github"></a>
   <a href="https://github.com/AM3GroupHub/deepmd-lr"><img alt="DPA4C-ER models: deepmd-lr" src="https://img.shields.io/badge/DPA4C--ER-deepmd--lr-181717?logo=github"></a>
-  <!-- DOI badge (Zenodo) and arXiv badge are added on publication. -->
+  <a href="https://arxiv.org/abs/2611.37665"><img alt="arXiv: 2611.37665" src="https://img.shields.io/badge/arXiv-2611.37665-B31B1B?logo=arxiv&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@ Tiles carry exact receptive-field halos, so results match a whole-system evaluat
 | **Dynamics** | NVE, NVT (Langevin, Nosé–Hoover chain), NPT/NPH (MTK), FIRE2 cell relaxation |
 | **Precision** | mixed by default (FP32 network; FP64 geometry, readouts, electrostatics and accumulation); FP64 for reference runs |
 | **Scaling** | automatic tile and memory planning, streamed topology for very large systems, single-node multi-GPU |
-| **Hardware** | NVIDIA GPUs with CUDA 13 (validated on GeForce RTX 5090 and B200) |
+| **Hardware** | NVIDIA GPUs with CUDA 13. This release: MACE-ER tested on GeForce RTX 5090; optimized DPA4C-ER not yet retested on GPUs |
 | **Interfaces** | Python API, ASE calculator, YAML command line (`erstream plan`, `erstream run`) |
 
 ## Installation
@@ -105,7 +105,21 @@ Keep evaluator construction inside the `__main__` guard for multi-GPU scripts, w
 
 ## Citation
 
-If you use ERStream, please cite the software and the model packages used in your workflow. Citation metadata is provided in [CITATION.cff](CITATION.cff) (GitHub: *Cite this repository*). The reference of the paper describing the method will be added here on publication.
+If you use ERStream, please cite the [paper](https://arxiv.org/abs/2611.37665) and the model packages used in your workflow:
+
+```bibtex
+@misc{yu2026erstream,
+  title         = {Scaling charge-aware machine learning molecular dynamics through memory-bounded {GPU} streaming},
+  author        = {Yu, Xiaoyun and Chen, Yicheng and Zhong, Peichen},
+  year          = {2026},
+  eprint        = {2611.37665},
+  archivePrefix = {arXiv},
+  primaryClass  = {physics.comp-ph},
+  url           = {https://arxiv.org/abs/2611.37665}
+}
+```
+
+Citation metadata for the software and the paper is in [CITATION.cff](CITATION.cff) (GitHub: *Cite this repository*).
 
 ## License
 

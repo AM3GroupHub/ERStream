@@ -6,6 +6,7 @@ Input boundaries preserve FP64 external geometry and FP64 heads. The loader
 normalizes and checks this contract independently of checkpoint storage dtype,
 and checks again after cuEquivariance conversion and protected-state restoration.
 """
+import contextlib
 import torch
 
 PROTECTED = ('readouts', 'charge_readouts', 'atomic_energies_fn', 'scale_shift', 'long_range_energy')
@@ -170,3 +171,32 @@ def assert_fp32(model):
         if tensor.is_floating_point() and tensor.dtype != expected:
             raise ValueError(f'fp32 precision invariant failed: {name} requires {expected}; got {tensor.dtype}')
     return dtype_counts(model)
+
+
+@contextlib.contextmanager
+def fp64_clebsch_gordan():
+    """Compute MACE's cuEquivariance Clebsch-Gordan coefficients in FP64, whatever the default dtype.
+
+    e3nn rounds them to the default dtype, and cuEquivariance caches the constants derived from them for the
+    whole process without a dtype key. Converting a mixed model would otherwise leave FP32-rounded constants
+    for later FP64 models.
+    """
+    from mace.tools.cg import O3_e3nn
+    original = O3_e3nn.__dict__.get('clebsch_gordan')
+    if original is None:  # cuEquivariance is not installed
+        yield
+        return
+
+    def clebsch_gordan(cls, *reps):
+        dtype = torch.get_default_dtype()
+        torch.set_default_dtype(torch.float64)
+        try:
+            return original.__func__(cls, *reps)
+        finally:
+            torch.set_default_dtype(dtype)
+
+    O3_e3nn.clebsch_gordan = classmethod(clebsch_gordan)
+    try:
+        yield
+    finally:
+        O3_e3nn.clebsch_gordan = original

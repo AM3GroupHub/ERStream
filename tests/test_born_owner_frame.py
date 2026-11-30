@@ -150,13 +150,17 @@ def test_lattice_shifted_owners_mixed_born_cuda(gpu_inputs):
                     seen.clear()
                     ev(torch.as_tensor(geometry.positions, dtype=torch.float64, device='cuda:0'))
                     results[name, precision] = np.asarray(ev.results['born']).copy()
+                    method = ev.plan['zstar_method']
                 finally:
                     ev.close()
             finally:
                 tiles.TileSet._P = original
-            spans[name, precision] = max(seen)
+            spans[name, precision] = max(seen, default=None)
     box = float(np.linalg.norm(atoms.cell.array.sum(0)))
-    assert spans['shifted', 'mixed'] <= box and abs(spans['shifted', 'mixed'] - spans['wrapped', 'mixed']) < 1e-6
+    if method == 'multi_hop':  # one-hop responses do not use TileSet._P
+        assert spans['shifted', 'mixed'] <= box and abs(spans['shifted', 'mixed'] - spans['wrapped', 'mixed']) < 1e-6
+    else:
+        assert method == 'one_hop' and not any(spans.values())
     np.testing.assert_allclose(results['shifted', 'fp64'], results['wrapped', 'fp64'], atol=1e-10, rtol=0)
     error = {k: float(np.abs(results[k, 'mixed'] - results[k, 'fp64']).max()) for k in ('wrapped', 'shifted')}
     assert error['shifted'] < 1e-4, error

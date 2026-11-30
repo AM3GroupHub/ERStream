@@ -226,8 +226,9 @@ def test_real_cueq_gate(model_path, periodic, kind, precision):
     atoms = Atoms('HOHH', positions=[[.2, .3, .4], [23.5, .4, .3], [1.2, .7, .6], [2.8, 1.1, .8]],
                   cell=[24]*3, pbc=periodic)
     outputs = []
-    for config in ({}, kernel_set):
-        ev = build_evaluator(model_path, atoms, devices=['cuda:0'], precision=precision, tiles=2, cueq=True,
+    runs = [(precision, {}), (precision, kernel_set)] + ([('fp64', {})] if precision == 'mixed' else [])
+    for run_precision, config in runs:
+        ev = build_evaluator(model_path, atoms, devices=['cuda:0'], precision=run_precision, tiles=2, cueq=True,
                              compute_born=True, compute_virial=periodic, warmup=False, mesh_spacing=1.5,
                              kernels=config)
         try:
@@ -243,6 +244,12 @@ def test_real_cueq_gate(model_path, periodic, kind, precision):
             outputs.append(out)
         finally:
             ev.close()
+    if precision == 'mixed':
+        # Two mixed runs differ by FP32 rounding of either one, so each is compared with FP64.
+        for output in outputs[:2]:
+            for actual, ref in zip(output, outputs[2]):
+                torch.testing.assert_close(actual.double(), ref.double(), atol=1e-5, rtol=1e-5)
+        return
     tolerance = 1e-10 if kind == 'indexed' and precision == 'fp64' else 1e-6
     for actual, ref in zip(outputs[1], outputs[0]):
         torch.testing.assert_close(actual, ref, atol=tolerance, rtol=tolerance)

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Multi-head models.** Multi-head MACE models load in mixed precision with the default kernels when `head` is given.
+- **FP64 accuracy.** FP64 cuEquivariance results no longer lose accuracy when a mixed-precision model was loaded
+  earlier in the same process. Mixed-precision results can change slightly, within FP32 rounding.
+- **Documentation.** The README and citation metadata link to the paper (arXiv:2611.37665). The README and DPA4C-ER
+  guide state which GPU tests were run for this release.
+
 ## 0.1.0
 
 Initial release. ERStream evaluates long-range machine-learning interatomic potentials with learned charges

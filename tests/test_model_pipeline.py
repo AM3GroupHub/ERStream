@@ -10,7 +10,7 @@ from erstream import build_evaluator
 from erstream.models import load_model
 
 
-def small_model(num_interactions=2, alpha=0.6):
+def small_model(num_interactions=2, alpha=0.6, heads=('Default',), **options):
     import mace_er
     from e3nn import o3
     from mace import modules
@@ -23,10 +23,11 @@ def small_model(num_interactions=2, alpha=0.6):
         interaction_cls=modules.interaction_classes['RealAgnosticResidualInteractionBlock'],
         interaction_cls_first=modules.interaction_classes['RealAgnosticResidualInteractionBlock'],
         num_interactions=num_interactions, num_elements=2, hidden_irreps=o3.Irreps('4x0e + 4x1o'),
-        MLP_irreps=o3.Irreps('4x0e'), atomic_energies=np.array([[0., -1.]]), avg_num_neighbors=3.,
+        MLP_irreps=o3.Irreps('4x0e' if len(heads) == 1 else f'{4*len(heads)}x0e'), atomic_energies=np.array([[0., -1.]]*len(heads)), avg_num_neighbors=3.,
         atomic_numbers=[1, 8], correlation=2, gate=modules.gate_dict['silu'], radial_MLP=[4, 4],
-        radial_type='bessel', heads=['Default'], atomic_inter_scale=[1.], atomic_inter_shift=[0.],
+        radial_type='bessel', heads=list(heads), atomic_inter_scale=[1.]*len(heads), atomic_inter_shift=[0.]*len(heads),
         lr_arguments={'allow_unsafe_alpha': alpha < .6, 'reciprocal': {'alpha': alpha, 'method': 'pme', 'mesh_dimensions': [16]*3, 'spline_order': 4}},
+        **options,
     ).double().eval()
 
 
@@ -35,6 +36,42 @@ def model_path(tmp_path):
     path = tmp_path / 'tiny.model'
     torch.save(small_model(), path)
     return path
+
+
+def test_fp64_cueq_constants_do_not_depend_on_load_order(tmp_path):
+    """cuEquivariance caches its constants per process, so each load order runs in its own process."""
+    import subprocess
+    import sys
+    pytest.importorskip('cuequivariance_torch')
+    model_path = tmp_path / 'original-basis.model'
+    torch.save(small_model(use_reduced_cg=False), model_path)  # this basis stores the projection
+    code = """
+import sys
+import torch
+from erstream.models import load_model
+for precision in sys.argv[2:]:
+    engine, _ = load_model(sys.argv[1], precision=precision, cueq=True, device='cpu', kernels={})
+for product in engine.model.products:
+    print('constants', product.symmetric_contractions.projection.double().flatten().tolist())
+"""
+    out = []
+    for order in (['fp64'], ['mixed', 'fp64']):
+        result = subprocess.run([sys.executable, '-c', code, str(model_path), *order], capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr[-2000:]
+        out.append([line for line in result.stdout.splitlines() if line.startswith('constants')])
+    assert out[0] and out[0] == out[1]
+
+
+@pytest.mark.parametrize('layers', [1, 2])
+@pytest.mark.parametrize('precision', ['mixed', 'fp64'])
+def test_multi_head_model_loads_with_default_kernels(tmp_path, layers, precision):
+    path = tmp_path / 'two-head.model'
+    torch.save(small_model(num_interactions=layers, heads=('bulk', 'clusters')), path)
+    for head in ('bulk', 'clusters'):
+        engine, meta = load_model(path, precision=precision, cueq=False, device='cpu', head=head)
+        assert engine.head_name == meta['head'] == head
+    with pytest.raises(ValueError, match='pass head='):
+        load_model(path, precision=precision, cueq=False, device='cpu')
 
 
 @pytest.mark.parametrize('periodic', [True, False])

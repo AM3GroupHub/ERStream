@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "Please cite ERStream and the model packages used in your workflow."
+message: "Please cite the ERStream paper and the model packages used in your workflow."
 type: software
 title: "ERStream: tiled single- and multi-GPU execution of long-range machine-learning interatomic potentials with learned charges"
 authors:
@@ -10,6 +10,20 @@ version: "0.1.0"
 license:
   - LGPL-3.0-or-later
   - Apache-2.0
+preferred-citation:
+  type: article
+  title: "Scaling charge-aware machine learning molecular dynamics through memory-bounded GPU streaming"
+  authors:
+    - family-names: Yu
+      given-names: Xiaoyun
+    - family-names: Chen
+      given-names: Yicheng
+    - family-names: Zhong
+      given-names: Peichen
+  year: 2026
+  month: 11
+  journal: "arXiv preprint arXiv:2611.37665"
+  url: "https://arxiv.org/abs/2611.37665"
 references:
   - type: software
     title: mace-er

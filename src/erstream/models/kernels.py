@@ -108,12 +108,13 @@ def default_kernels(model, precision, method):
     return config, record
 
 
-def resolve_kernels(model, precision, options, method=None):
+def resolve_kernels(model, precision, options, method=None, head=None):
     """Resolve defaults after precision/cuEq conversion and freezing.
 
     Returns ``(config, defaulted, record)``. Explicit mappings are never
     augmented. {} and 'none' opt out; ``None`` selects :func:`default_kernels`
     for the resolved Z*(pair) ``method`` (default: the model architecture's).
+    ``head`` is required for multi-head models, as in ``load_model``.
     """
     if isinstance(options, str) and options == 'none':
         return {}, False, dict(reason='kernels disabled (none)')
@@ -123,7 +124,7 @@ def resolve_kernels(model, precision, options, method=None):
         return options, False, dict(reason='explicit kernels' if options else 'kernels disabled ({})')
     if precision != 'mixed':
         return {}, False, dict(reason=f'precision={precision}: no default kernels (mixed precision only)')
-    config, record = default_kernels(model, precision, method or zstar_method(model))
+    config, record = default_kernels(model, precision, method or zstar_method(model, head))
     return config, bool(config), record
 
 

@@ -135,7 +135,7 @@ mesh and positions are replicated per rank.
 
 ## Validation and GPU gates
 
-Optimized single-GPU DPA4C-ER execution has been validated against the FP64 reference on RTX 5090 and B200 GPUs.
+Optimized single-GPU DPA4C-ER execution has not yet been retested on GPUs in this release; compare it with the FP64 reference before production use.
 Other GPU architectures and multi-GPU DPA4C-ER execution have not yet been validated against this reference.
 
 - `erstream gate config.yaml --devices 1` compares explicit reference and optimized results with the bounds

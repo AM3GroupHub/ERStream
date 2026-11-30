@@ -52,6 +52,7 @@ def _load_mace(path, precision='mixed', cueq=True, device='cuda:0', head=None, k
     from erstream.compat.checkpoint import load_checkpoint
     from erstream.models.precision import (
         normalize_fp32, assert_fp32, normalize_mixed, assert_mixed, mixed_boundaries, dtype_counts, PROTECTED, BACKBONE, protected_kernel_modules,
+        fp64_clebsch_gordan,
     )
     if precision not in ('mixed', 'fp64', 'fp32'):
         raise ValueError('precision must be mixed, fp64 or fp32 (experimental)')
@@ -77,10 +78,11 @@ def _load_mace(path, precision='mixed', cueq=True, device='cuda:0', head=None, k
     protected = {name: getattr(model, name) for name in PROTECTED if hasattr(model, name)} if precision == 'mixed' else {}
     root_buffers = {k: v.clone() for k, v in model.named_buffers(recurse=False)} if precision == 'mixed' else {}
     fp32_lr_term = getattr(model, 'long_range_energy', None) if precision == 'fp32' else None
-    if cueq:
-        model = to_cueq(model, device)
-    elif is_cueq(model):
-        model = rebuild(model, device=device)
+    with fp64_clebsch_gordan():
+        if cueq:
+            model = to_cueq(model, device)
+        elif is_cueq(model):
+            model = rebuild(model, device=device)
     if precision == 'mixed':
         # Conversion/rebuild can create floating graph constants in the
         # default FP64 dtype, including non-scalar buffers that promote FP32
@@ -108,7 +110,7 @@ def _load_mace(path, precision='mixed', cueq=True, device='cuda:0', head=None, k
     for p in model.parameters():
         p.requires_grad_(False)
     from .kernels import apply_kernels, resolve_kernels
-    kernels, kernels_defaulted, kernels_record = resolve_kernels(model, precision, kernels)
+    kernels, kernels_defaulted, kernels_record = resolve_kernels(model, precision, kernels, head=head)
     base_signature = None
     if kernels_defaulted:
         from .kernels import model_signature
