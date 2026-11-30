@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deepmd-lr"
+version = "0.1.0"
+description = "DPA4C-ER model plugin for DeePMD-kit, shipped with ERStream"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = "LGPL-3.0-or-later"
+license-files = ["LICENSE", "COPYING"]
+dependencies = [
+    "deepmd-kit==3.2.0",
+    "nvalchemi-toolkit-ops>=0.4.1",
+    "torch>=2.11.0",
+    # `deepmd_lr.ase` is built on ASE's Calculator, and the partitioned
+    # evaluator reads its mass table. 3.29 provides `thermalize_momenta`,
+    # the velocity draw the examples and docs use.
+    "ase>=3.29",
+]
+
+[project.urls]
+Repository = "https://github.com/AM3GroupHub/ERStream"
+Issues = "https://github.com/AM3GroupHub/ERStream/issues"
+
+[project.optional-dependencies]
+test = ["pytest", "pytest-cov"]
+
+# The hook that makes a fork unnecessary: deepmd/pt_expt/__init__.py calls
+# load_entry_point("deepmd.pt_expt"), so this runs at backend import and our
+# model type lands in the same registry the built-in ones use.
+[project.entry-points."deepmd.pt_expt"]
+deepmd_lr = "deepmd_lr.register"
+
+[tool.setuptools.packages.find]
+include = ["deepmd_lr*"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

@@ -1,0 +1,31 @@
+ERStream
+Copyright (c) 2026 Xiaoyun Yu and ERStream contributors
+
+ERStream is free software: you can redistribute it and/or modify it under the terms of the GNU Lesser General
+Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option)
+any later version. ERStream is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See LICENSE (GNU LGPL v3) and
+COPYING (GNU GPL v3, which the LGPL incorporates).
+
+Components under the Apache License 2.0
+- src/erstream/solvers/lean_pme.py and src/erstream/solvers/dist_pme.py are adapted from NVIDIA ALCHEMI
+  Toolkit-Ops (https://github.com/NVIDIA/nvalchemi-toolkit-ops), Copyright (c) 2025 - 2026 NVIDIA CORPORATION &
+  AFFILIATES, Apache-2.0. They keep the original copyright and license notice and state the modifications made.
+See licenses/Apache-2.0.txt and licenses/NVALCHEMI_APACHE_2.0.txt.
+
+Bundled components under LGPL-3.0-or-later
+- plugins/dpa4c-er: the DPA4C-ER model plugin for DeePMD-kit (Python package deepmd_lr, distribution
+  deepmd-lr). The bundled plugin is distributed under LGPL-3.0-or-later as part of ERStream;
+  plugins/dpa4c-er/LICENSE and COPYING are copies of the root license texts so that the plugin wheel
+  carries them.
+- native/dpa4c: CUDA sources for the DPA4C-ER operators, derived from the compressed DPA4C CUDA operator of
+  DeePMD-kit (https://github.com/deepmodeling/deepmd-kit), Copyright (c) The DeePMD-kit developers,
+  LGPL-3.0-or-later; modified by Xiaoyun Yu and ERStream contributors. Distributed as source only.
+
+Dependencies (not redistributed)
+- mace-er (https://github.com/AM3GroupHub/mace-er), LGPL-3.0-or-later. ERStream depends on commit
+  d0403b1c7e2b416d946c7e5922b0272069f930ff and reimplements parts of its behaviour in erstream.compat.
+- MACE (https://github.com/ACEsuit/mace), MIT.
+- DeePMD-kit (https://github.com/deepmodeling/deepmd-kit), LGPL-3.0-or-later.
+- NVIDIA ALCHEMI Toolkit-Ops, Apache-2.0; PyTorch, NVIDIA Warp, Triton, NumPy, SciPy, ASE and the other
+  packages declared in pyproject.toml, each under its own license.

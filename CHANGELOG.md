@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.1.0
+
+Initial release. ERStream evaluates long-range machine-learning interatomic potentials with learned charges
+on one GPU or on the GPUs of one node, partitioning each force call at the global electrostatic solve.
+
+- **Models.** MACE-ER (MACE-ER-T1, MACE-ER-T2) through the pinned mace-er package, short-range MACE models,
+  and DPA4C-ER through the bundled DeePMD-kit plugin in `plugins/dpa4c-er`.
+- **Observables.** Energies, forces, periodic virial and stress, learned charges and the nine-component pair
+  response Z*(pair) behind Born effective charges on every step; optional uniform external field; opt-in
+  per-term and per-atom energy reporting.
+- **Boundaries and solvers.** Periodic smooth PME (lean single-GPU storage and slab-distributed multi-GPU),
+  restricted slabs with two periodic axes, and exact or split free-space electrostatics for isolated systems.
+- **Z*(pair) method by architecture.** `one_hop` for receiver-local models (MACE-ER-T1, DPA4C-ER) and
+  `multi_hop` for multi-hop models (MACE-ER-T2), resolved once and used by every execution mode.
+- **Precision.** Mixed precision by default (FP32 network, FP64 geometry, readouts and electrostatics), FP64
+  for reference runs, and experimental FP32.
+- **Kernels and schedules.** Compiled epilogues for mixed MACE-ER-T2 and radial lookup tables for one-hop
+  models (MACE-ER-T1) by default, each checked against the exact network at load; the compact SPME schedule is
+  selected automatically when a run is eligible. Every default is recorded in the run plan and can be changed
+  with `kernels` and `execution_schedule`.
+- **Memory and planning.** Automatic tile and memory planning with grid, Morton or recursive-bisection tile
+  shapes, streamed topology, bounded PME temporaries and single-node multi-GPU execution.
+- **Interfaces.** Python API, ASE calculator, and the `erstream` command line for planning, MD, minimization
+  and FP64 equivalence gates.

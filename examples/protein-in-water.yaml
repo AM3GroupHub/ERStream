@@ -1,0 +1,21 @@
+# Input NPZ may include solute_indices, atom_names and residue_ids for diagnostics.
+model: model.model
+input: protein-in-water.npz
+pbc: [true, true, true]
+output: run-protein
+evaluator:
+  devices: all
+  precision: mixed
+  tiles: 0
+  skin: 2.0
+run:
+  mode: nvt
+  thermostat: langevin
+  steps: 1000000
+  dt_fs: 1.0
+  temperature_K: 300
+  friction_fs: 0.01
+  log_every: 500
+  frame_every: 20000
+  checkpoint_every: 20000
+  resume: false

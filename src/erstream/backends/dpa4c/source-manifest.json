@@ -1,0 +1,114 @@
+{
+  "schema": "erstream-dpa4c-source-manifest-v1",
+  "plugin": {
+    "path": "plugins/dpa4c-er",
+    "license": "LGPL-3.0-or-later",
+    "files": {
+      "plugins/dpa4c-er/COPYING": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+      "plugins/dpa4c-er/LICENSE": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+      "plugins/dpa4c-er/README.md": "c75c05a63b382e15a2f48106039e3ce1a531ccdf9340a63c019a73b74d85506e",
+      "plugins/dpa4c-er/deepmd_lr/__init__.py": "afbb7807bfe28d69846b05e44067a325c2cc87b49dab27edc7b32f9a3e9afd6f",
+      "plugins/dpa4c-er/deepmd_lr/argcheck.py": "f56c673c28686cb66576a3390911e92df77d48cf75f8585ddcb1c5df248e4755",
+      "plugins/dpa4c-er/deepmd_lr/ase.py": "235fff4663e5b13ebc331c314eddc7a2c478493292f97d15f91c2d41b89685b2",
+      "plugins/dpa4c-er/deepmd_lr/born.py": "6f649c418650fabba16476eaa8937aa22d3d65bd588e66ee50fab5e3cfbeec6a",
+      "plugins/dpa4c-er/deepmd_lr/cell.py": "839c6877d01bb80d028d097c438e643fa479cd50e855051ce791ce0b6b76945f",
+      "plugins/dpa4c-er/deepmd_lr/compress.py": "827538a5cfbe27061cf09ecfb2b576a671c20bacff5f1d62d4a635bafbe5e28f",
+      "plugins/dpa4c-er/deepmd_lr/ema_default.py": "ca8c6e75b8c45628ac4c158b87c8e0fde05801ccbdf3cc113999ffaceb027334",
+      "plugins/dpa4c-er/deepmd_lr/fitting/__init__.py": "d62e62969e8e9e85982f56bb8a6028e530947d35471e5b544e79eb048dc866b8",
+      "plugins/dpa4c-er/deepmd_lr/fitting/charge.py": "f72a7bea98cd9ba5be5b2ed067c628526a0963cee4a2dc5e380d0871baf51270",
+      "plugins/dpa4c-er/deepmd_lr/loss.py": "9952e9f54a24772ff996117afd464734e03751c30517eac4f1dd136e163a2fee",
+      "plugins/dpa4c-er/deepmd_lr/lr/__init__.py": "def633e8ae2ffde5544ca20fe851b2a40b18360add9a735c3c3e4537fd6c2048",
+      "plugins/dpa4c-er/deepmd_lr/lr/term.py": "9167d95192df83fa401568f622a3d9682ed84fff2fdbbc29f38f0c87d9088477",
+      "plugins/dpa4c-er/deepmd_lr/model/__init__.py": "3420da619eeb69d5cb45d6adc6c2fc93ed9356307bd81bf15397c63491f6f418",
+      "plugins/dpa4c-er/deepmd_lr/model/lr_model.py": "759ba6db7c86251e41367564037da38c6dc36b2fe92948afad8f098c38668a4d",
+      "plugins/dpa4c-er/deepmd_lr/neighbors.py": "9160a78deff6715aa45171bdeb5a50c871b9dfd1b8876ad9a62401a84bb59ff4",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/__init__.py": "8884b6d9cfdcbbb485e99d63b0afbc9c8d09bc85296dbbaddeee032988f192cb",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/ase.py": "d2d1450d6a2c7dedc35cbdd05c13e558844561a4ddaa1f03dc80f41ea2c35927",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/assembly.py": "4c1c426efcca6d04146e5deeefeaab73e7531c29e13f1d9d954c01affa778b14",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/bec_schedule.py": "3f392828af4b82f92bb8ee8441afba7b4865d3ee60e0e39be9046b0c6f90e2d9",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/born_csr.py": "66d01b7a6ae1e37794893269866e08a50f430933bdcccde269437371fef2c823",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/born_fused.py": "443b034e2be7ba0c3d8344ec6cb0e488c3fed75b88db4f6ad7f9a02573e2d3ab",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/charge_memory.py": "44167125849500e3a88cf58575743783bbda007f64df1d37fd630c2fcd5dc85c",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/compiler.py": "5024f4c41fe961178ce36d3e9113995aa29f5af4c7a4d3d88a68c96770981407",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/driver.py": "e97c2711d67da6ea683e57db9a47d0c001a83150d77e3796a8267305550b99fd",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/evaluator.py": "0847670f272759bc53beae608b4bcfe970bb72250ffa6c960861f4aa56ce9e06",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/fitting.py": "5c6f1608ef497512235b1996413c0b5a1d55a5ec76e6a6c1228b77dbc0ea9de3",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/joint.py": "89df1e1e1495877206c82b6018f06cde966749e49865f5525613dbab0d44f6c7",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/md.py": "78ebca333a44d102e1921117ca7352e37eddace6ed6943ae296cc3443758402f",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/nlist.py": "02797421fa5485bccad9ae4cb6a82e789a6844d93766ccb755907ccef7c3f18a",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/optimize.py": "b5444a766f6fb1f76499b279b6acbc67ad659ebdbafe2d3c6dd838aca9bbb3ae",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/partition.py": "3f137b15a0fd6c832441112757602000d6d4eaad911b66dfb2423b76d5284fdf",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/setup.py": "6694cabd58d37f030298489204d6a76b737b590b9681d5077eb72aa71b543297",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/thermo.py": "dcfc90477c02303ce8ba73168dbab5be20e0682b91fa1b87ab783ce3ad86f836",
+      "plugins/dpa4c-er/deepmd_lr/nvalchemi/tuning.py": "5a8f158bcd9adddccabefdba15e123d718fc86dbf3592371d908edeb0043e936",
+      "plugins/dpa4c-er/deepmd_lr/register.py": "4b5d8ee865f5664dc4589897e9e2df4076c8f89499aca51757c955189a2fd2d5",
+      "plugins/dpa4c-er/deepmd_lr/same_as.py": "bc0d5b27cd91d1a69cf9ec8d205efc21ad64a2ee52357a49a25561399d4dc685",
+      "plugins/dpa4c-er/pyproject.toml": "03c6c66b4f119661225287b0937e2e0939090ac7496ef7cddf201a8e02926403",
+      "plugins/dpa4c-er/scripts/graft_short_range.py": "2da908563b9a01df96580b713c74dc309320ee32084795e2d9279db9c64a735f",
+      "plugins/dpa4c-er/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "plugins/dpa4c-er/tests/conftest.py": "d11bb102bd5844a63c6ffc4112c1711931083a795b5e76ae7bd38e6d5594ea0e",
+      "plugins/dpa4c-er/tests/test_charge_head.py": "5a76fa0094df7e0894312ac47b285b0fa258d33acadad397a8093d6b16a72e6e",
+      "plugins/dpa4c-er/tests/test_lr_term.py": "e85bdcbae4e4af0136db83865f2ba227e9a248044c0ef836f2127ee894e51553",
+      "plugins/dpa4c-er/tests/test_plugin_registration.py": "8ec3d60b4ab8136bd1f4b07160f8c8863d96d4a8d74fda4c7ec101c53cf31b3f",
+      "plugins/dpa4c-er/tests/test_pme_physics.py": "c238046287d2a4a9ada5fc440760c5783ffd7bfb30a7e9f163a67dd1abea7149"
+    }
+  },
+  "native": {
+    "path": "native/dpa4c",
+    "license": "LGPL-3.0-or-later",
+    "distribution": "source only",
+    "files": {
+      "native/dpa4c/sto/candidate/channel.cu": "391af83927062ef16cc6f3558a61e4fa7b0d9d43654279b9f209fe4e85d3dad7",
+      "native/dpa4c/sto/candidate/dpa4c_graph_compress.cu": "72ce9cba6cfbdac95235a9645a4e0af91c57e6d862d112d1797dadae909cc6ab",
+      "native/dpa4c/sto/candidate/dpa4c_graph_compress.cuh": "23aa646a17e4793eff102165da393f13e6cf49738c1eabfe33a6dfe90bc3142a",
+      "native/dpa4c/sto/candidate/dpa4c_graph_compress_kernel.cuh": "149c14d1b22ebeb30317ca150e58070e7f2f5116b67778f2f492802085dbb315",
+      "native/dpa4c/sto/candidate/dpa4c_graph_compress_launch.h": "b34a0c66c59d3057bd498d8be0dfe28cf6f83bb018d545c1cba55fd09ef5378d",
+      "native/dpa4c/sto/candidate/source.json": "73530ab4871eff9585eb7d818cb91020973668b4aaf8385d6ca77c36f6cefea1",
+      "native/dpa4c/sto/readout/dpa4c_graph_compress.cuh": "5f6e0480c9e00c60be36e5d8b3fa0f7b526617ac966c6bac272927c40ac5b73e",
+      "native/dpa4c/sto/readout/dpa4c_graph_compress_kernel.cuh": "039f9830272d6f9b4458ccfa1563f0f48782d80586e7fae113960f3a56b7b6eb",
+      "native/dpa4c/sto/readout/dpa4c_graph_compress_launch.h": "ded5309bfaa08b74213fbadaddf8cc83e41f16f6faf09a7e7f3d634baed4ac17",
+      "native/dpa4c/sto/readout/source.json": "7a62597e37d5c45c1a58bfaa745a06b95b77ee15dc59946a273558c6af063779",
+      "native/dpa4c/sto/readout/state_readout.cu": "802e631197af155837c4cadb6e7a9992708453d980214859451b5f0a8ce61153",
+      "native/dpa4c/water/candidate/channel.cu": "391af83927062ef16cc6f3558a61e4fa7b0d9d43654279b9f209fe4e85d3dad7",
+      "native/dpa4c/water/candidate/dpa4c_graph_compress.cu": "0b3521d72d1caf99c10a4c057ea862fefd90a18ead7fd7a6f0ee037c90b4ce6e",
+      "native/dpa4c/water/candidate/dpa4c_graph_compress.cuh": "23aa646a17e4793eff102165da393f13e6cf49738c1eabfe33a6dfe90bc3142a",
+      "native/dpa4c/water/candidate/dpa4c_graph_compress_kernel.cuh": "fcd08cf9089ca22e1b13053e07f4ad5e1e772ec77889c80dbee8f8c41ea02f65",
+      "native/dpa4c/water/candidate/dpa4c_graph_compress_launch.h": "499bd930e47365bfe9fd71685fcc9c9935c1a8d166ff3163b8eff0eff439d39b",
+      "native/dpa4c/water/candidate/source.json": "e3fe5df57902195d5efc70edcacd4e75556dae6aeb35573de15e352869202e69",
+      "native/dpa4c/water/readout/dpa4c_graph_compress.cuh": "5f6e0480c9e00c60be36e5d8b3fa0f7b526617ac966c6bac272927c40ac5b73e",
+      "native/dpa4c/water/readout/dpa4c_graph_compress_kernel.cuh": "4c29c5a1f7cf5f1727679ebdba8babde062f1f1abdcc8f3d2140384c1d75a15e",
+      "native/dpa4c/water/readout/dpa4c_graph_compress_launch.h": "ded5309bfaa08b74213fbadaddf8cc83e41f16f6faf09a7e7f3d634baed4ac17",
+      "native/dpa4c/water/readout/source.json": "7f0cbfdd2956aa6f310a2ceee51a4539a3e1793ca313c1dadf365253c334453a",
+      "native/dpa4c/water/readout/state_readout.cu": "802e631197af155837c4cadb6e7a9992708453d980214859451b5f0a8ce61153"
+    }
+  },
+  "third_party_fixtures": [],
+  "reference_profile": {
+    "toolkit_ops": "0.4.1",
+    "deepmd_kit": "3.2.0",
+    "constraints": "configs/dpa4c/constraints/toolkit-ops-041.txt",
+    "model_plugin": {
+      "path": "plugins/dpa4c-er",
+      "distribution": "deepmd-lr",
+      "version": "0.1.0",
+      "import": "deepmd_lr"
+    },
+    "checkpoints": {
+      "sto": {
+        "sha256": "fa25fd85f32618248e13044809e509e780300d13299368565bf3de6295f528e8",
+        "selection": "explicit EMA weights",
+        "distributed": false
+      },
+      "water": {
+        "sha256": "6f636b6eb50240541c128013396b9b4145eb0536a93b199bfb8b2e8b8ddd63b7",
+        "distributed": false
+      }
+    },
+    "recipe": {
+      "water_node_tile": 65536,
+      "sto_node_tile": 32768,
+      "fitting_subtile": 16384,
+      "cell_list_max_nbins": 33554432
+    }
+  }
+}

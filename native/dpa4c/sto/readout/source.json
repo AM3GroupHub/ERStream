@@ -1,0 +1,13 @@
+{
+  "status": "source-only",
+  "namespace": "ERSTREAM_DPA_NAMESPACE",
+  "scope": "experimental C32/L2 no-spin saved-state descriptor tile replay",
+  "source_sha256": {
+    "dpa4c_graph_compress.cuh": "5f6e0480c9e00c60be36e5d8b3fa0f7b526617ac966c6bac272927c40ac5b73e",
+    "dpa4c_graph_compress_launch.h": "ded5309bfaa08b74213fbadaddf8cc83e41f16f6faf09a7e7f3d634baed4ac17",
+    "dpa4c_graph_compress_kernel.cuh": "039f9830272d6f9b4458ccfa1563f0f48782d80586e7fae113960f3a56b7b6eb",
+    "state_readout.cu": "802e631197af155837c4cadb6e7a9992708453d980214859451b5f0a8ce61153"
+  },
+  "distribution": "source-only; compile for the target device",
+  "schema": "erstream-dpa4c-native-source-v1"
+}

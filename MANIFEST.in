@@ -1,0 +1,14 @@
+include NOTICE LICENSE COPYING
+recursive-include licenses *.txt
+recursive-include plugins/dpa4c-er *.py *.toml *.md LICENSE COPYING
+recursive-include configs/dpa4c *.md *.txt
+prune plugins/dpa4c-er/**/__pycache__
+# The test suite and its fixtures, so that an sdist can run the CPU tests.
+graft tests
+prune tests/**/__pycache__
+include CITATION.cff CHANGELOG.md
+global-exclude *.py[cod] *.so *.pt *.pth *.npz *.npy
+
+recursive-include native/dpa4c *.cu *.cuh *.h *.json
+recursive-include tools/dpa4c *.py
+include src/erstream/backends/dpa4c/source-manifest.json

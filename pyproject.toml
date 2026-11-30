@@ -1,0 +1,76 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "erstream"
+version = "0.1.0"
+description = "Tiled single- and multi-GPU execution of long-range machine-learning interatomic potentials with learned charges"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "LGPL-3.0-or-later AND Apache-2.0"
+license-files = ["LICENSE", "COPYING", "NOTICE", "licenses/*"]
+authors = [{ name = "Xiaoyun Yu" }]
+keywords = [
+    "machine-learning interatomic potentials", "long-range electrostatics", "molecular dynamics",
+    "Born effective charges", "particle mesh Ewald", "GPU", "MACE", "DeePMD-kit",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: GPU :: NVIDIA CUDA",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = [
+    "numpy>=1.26,<3",
+    "torch==2.11.0",
+    "warp-lang==1.17.0",
+    "triton==3.6.0",
+    "ase>=3.23",
+    "PyYAML>=6",
+    "scipy>=1.11",
+]
+
+[project.scripts]
+erstream = "erstream.cli:main"
+
+[project.optional-dependencies]
+# MACE remains the default model family; install erstream[mace] in its own environment.
+mace = ["mace-torch==0.3.15", "e3nn==0.4.4", "nvalchemi-toolkit-ops==0.5.0"]
+# DPA4C-ER reference profile. Install together with the DPA4C-ER plugin in plugins/dpa4c-er.
+dpa4c = ["deepmd-kit[torch]==3.2.0", "deepmd-lr==0.1.0", "e3nn==0.6.0",
+         "nvalchemi-toolkit-ops==0.4.1", "ase==3.29.0", "mpich==5.0.2"]
+cueq = ["cuequivariance==0.12.0", "cuequivariance-torch==0.12.0"]
+cueq-cu13 = ["cuequivariance-ops-torch-cu13==0.12.0"]
+dev = ["pytest>=8,<10", "ruff>=0.6"]
+
+[project.urls]
+Repository = "https://github.com/AM3GroupHub/ERStream"
+Documentation = "https://github.com/AM3GroupHub/ERStream/tree/main/docs"
+Changelog = "https://github.com/AM3GroupHub/ERStream/blob/main/CHANGELOG.md"
+Issues = "https://github.com/AM3GroupHub/ERStream/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["erstream*"]
+exclude = ["erstream.backends.dpa4c._resources*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "plugins/dpa4c-er/tests"]
+addopts = "-ra"
+markers = ["gpu: needs a CUDA device and a checkpoint passed by environment variable", "multi_gpu: requires at least two CUDA devices"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82", "F401"]
+
+[tool.setuptools.package-data]
+"erstream.backends.dpa4c" = ["profiles/*.json", "compat/*.json", "source-manifest.json"]
+

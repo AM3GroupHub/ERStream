@@ -1,0 +1,10 @@
+* text=auto
+*.py text eol=lf
+*.sh text eol=lf
+*.pbs text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+# Preserve exact bytes of captured scientific/source fixtures and packaged copies.
+tests/fixtures/** -text -whitespace
+native/** -text -whitespace

@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "Please cite ERStream and the model packages used in your workflow."
+type: software
+title: "ERStream: tiled single- and multi-GPU execution of long-range machine-learning interatomic potentials with learned charges"
+authors:
+  - family-names: Yu
+    given-names: Xiaoyun
+repository-code: "https://github.com/AM3GroupHub/ERStream"
+version: "0.1.0"
+license:
+  - LGPL-3.0-or-later
+  - Apache-2.0
+references:
+  - type: software
+    title: mace-er
+    repository-code: "https://github.com/AM3GroupHub/mace-er"
+    commit: "d0403b1c7e2b416d946c7e5922b0272069f930ff"
+  - type: software
+    title: MACE
+    repository-code: "https://github.com/ACEsuit/mace"
+    version: "0.3.15"
+  - type: software
+    title: NVIDIA ALCHEMI Toolkit-Ops
+    repository-code: "https://github.com/NVIDIA/nvalchemi-toolkit-ops"
+    version: "0.5.0"

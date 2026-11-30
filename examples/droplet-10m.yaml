@@ -1,0 +1,34 @@
+# Build first: PYTHONPATH=src python tools/build_droplet.py --atoms 10000000 --input equilibrated.extxyz --seed-kind droplet --output examples/droplet-10m.npz
+# Whole molecules: 10,000,002 atoms. Unrelaxed seed; FIRE2 precedes dynamics.
+model: model.model
+input: droplet-10m.npz
+pbc: [false, false, false]
+output: run-droplet-10m
+evaluator:
+  devices: all
+  precision: mixed
+  # head: bulk  # Set to the trained head in your checkpoint.
+  # Measured on 8x B200: tiles=6, mixed precision, 3.69 s/step.
+  # Planner memory coefficient is not calibrated for this checkpoint yet.
+  tiles: 6
+  skin: 2.0
+  solver_kwargs:
+    method: auto
+    exact_threshold: 200000
+    beta: 0.25
+    spacing: 1.0
+    cutoff: 12.0
+run:
+  max_hours: 47.5
+  resume: true
+  dt_fs: 1.0
+  temperature_K: 300
+  frame_every: 1000
+  checkpoint_every: 5000
+  log_every: 100
+  seed: 17
+stages:
+  - {name: fire2, mode: minimize, steps: 3000, fmax: 0.05}
+  - {name: langevin, mode: nvt, thermostat: langevin, steps: 2000, friction_fs: 0.01}
+  - {name: equilibration, mode: nvt, thermostat: nhc, steps: 20000, tau_fs: 100}
+  - {name: production, mode: nvt, thermostat: nhc, steps: 100000, tau_fs: 100}

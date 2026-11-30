@@ -1,0 +1,38 @@
+{
+  "status": "source-only",
+  "node_tile": 32768,
+  "stream_bec": true,
+  "stream_force_virial": true,
+  "cooperative_accumulation": true,
+  "bec_reduction": "destination",
+  "bec_local_precision": "float64",
+  "namespace": "ERSTREAM_DPA_NAMESPACE",
+  "candidate_sha256": {
+    "dpa4c_graph_compress.cu": "0b3521d72d1caf99c10a4c057ea862fefd90a18ead7fd7a6f0ee037c90b4ce6e",
+    "dpa4c_graph_compress.cuh": "23aa646a17e4793eff102165da393f13e6cf49738c1eabfe33a6dfe90bc3142a",
+    "dpa4c_graph_compress_launch.h": "499bd930e47365bfe9fd71685fcc9c9935c1a8d166ff3163b8eff0eff439d39b",
+    "dpa4c_graph_compress_kernel.cuh": "fcd08cf9089ca22e1b13053e07f4ad5e1e772ec77889c80dbee8f8c41ea02f65",
+    "channel.cu": "391af83927062ef16cc6f3558a61e4fa7b0d9d43654279b9f209fe4e85d3dad7"
+  },
+  "scope": "C32/L2 no-spin two independent VJPs sharing edge geometry and radial interpolation",
+  "separate_cotangents": true,
+  "weighted_cotangent": true,
+  "energy_seed": true,
+  "variant": "seed",
+  "bec_destination_storage": "register",
+  "tile_local_energy_vjp": true,
+  "tile_local_virial": true,
+  "tile_moment_recompute": true,
+  "global_state_width": 0,
+  "tile_local_charge_vjp": true,
+  "tile_edge_vector_origin": true,
+  "tile_device_vector_origin": true,
+  "device_origin_contract": "-1 selects tile CSR[0]; caller must enforce per-node degree bound and allocate degree_bound*tile_count FP32 vectors before dispatch; canonical C32/L2 non-spin inference only",
+  "distribution": "source-only; compile for the target device",
+  "schema": "erstream-dpa4c-native-source-v1",
+  "parameterized_node_tiles": [
+    32768,
+    65536
+  ],
+  "native_tile_abi": "erstream-dpa-node-tile-v1"
+}

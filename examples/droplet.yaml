@@ -1,0 +1,17 @@
+model: model.model
+input: droplet.extxyz
+pbc: [false, false, false]
+output: run-droplet
+evaluator:
+  devices: all
+  precision: mixed
+  tiles: 0
+  skin: 2.0
+run:
+  mode: nve
+  steps: 10000
+  dt_fs: 1.0
+  temperature_K: 300
+  checkpoint_every: 1000
+  frame_every: 1000
+  log_every: 100

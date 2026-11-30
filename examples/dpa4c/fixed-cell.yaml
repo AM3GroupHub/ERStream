@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+# Supply trusted checkpoint/structure and freshly built candidate/readout receipts.
+model: model.pt
+input: periodic.xyz
+output: run
+# The first optimized ABI is single-GPU, fixed-cell C32/L2, non-spin.
+evaluator:
+  model_family: dpa4c
+  devices: [0]
+  precision: mixed
+  compute_born: true
+  compute_virial: true
+  dpa4c:
+    execution: optimized
+    native_artifact:
+      candidate: fresh-native/candidate
+      readout: fresh-native/readout
+    workspace: workspace
+    hardware_profile: rtx5090
+    node_tile: 32768
+    cell_bin_profile: rtx5090 # ERStream cell-bin ceiling (see docs/dpa4c-er.md).
+    toolkit_ops: 0.4.1
+    compress: 0.01
+    charge_spin: [0, 1]
+run:
+  mode: nve
+  dt_fs: 0.5
+  steps: 100
+  initialize_velocities: true
+  temperature_K: 300
+  log_every: 10
