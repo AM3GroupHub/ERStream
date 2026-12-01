@@ -37,21 +37,35 @@ def test_small_system_probe_is_bounded_and_not_reused(tmp_path, monkeypatch):
     assert model['tile_atom_bytes'] > 0 and not model['reusable']
     for o in obs:
         assert model['tile_atom_bytes']*o['nodes'] + model['edge_bytes']*o['edges'] + model['tile_fixed_bytes'] >= o['active_bytes']
-    memory.save('small', model)
-    assert memory.load('small') is None
+    memory.save('small', dict(model, system_atoms=768))
+    assert memory.load('small', 768) is None
     growing = [dict(o, active_bytes=o['nodes']*250_000 + o['edges']*base['edge_bytes']) for o in obs]
     model = memory.fit(growing, base)
     assert model['reusable']
-    memory.save('normal', model)
-    assert memory.load('normal')['tile_atom_bytes'] == model['tile_atom_bytes']
+    memory.save('normal', dict(model, system_atoms=768))
+    assert memory.load('normal', 768)['tile_atom_bytes'] == model['tile_atom_bytes']
     single = memory.fit(growing[-1:], base)  # one sample size
     assert single['reusable'] is True
-    memory.save('single', single)
-    assert memory.load('single')['tile_atom_bytes'] == single['tile_atom_bytes']
+    memory.save('single', dict(single, system_atoms=768))
+    assert memory.load('single', 768)['tile_atom_bytes'] == single['tile_atom_bytes']
     # Entries with no per-atom term, as written by version 0.1.0, are measured again.
     old = {k: v for k, v in model.items() if k != 'reusable'}
-    memory.save('old', dict(old, tile_atom_bytes=0., tile_owner_bytes=0.))
-    assert memory.path_for('old').exists() and memory.load('old') is None
+    memory.save('old', dict(old, tile_atom_bytes=0., tile_owner_bytes=0., system_atoms=768))
+    assert memory.path_for('old').exists() and memory.load('old', 768) is None
+
+
+def test_saved_memory_estimate_is_not_reused_for_larger_systems(tmp_path, monkeypatch):
+    """A saved estimate serves systems up to the size it was measured on; entries without a size are ignored."""
+    from erstream.plan import memory
+    monkeypatch.setenv('ERS_CACHE_DIR', str(tmp_path))
+    model = dict(memory.fallback('mixed', born=True), tile_atom_bytes=1e3)  # small but positive
+    memory.save('key', dict(model, system_atoms=768))
+    assert memory.load('key', 768)['tile_atom_bytes'] == memory.load('key', 100)['tile_atom_bytes'] == 1e3
+    assert memory.load('key', 769) is None and memory.load('key', 10**7) is None
+    memory.save('key', dict(model, tile_atom_bytes=2e4, system_atoms=10**7))  # measured again
+    assert memory.load('key', 10**7)['tile_atom_bytes'] == memory.load('key', 768)['tile_atom_bytes'] == 2e4
+    memory.save('key', model)
+    assert memory.path_for('key').exists() and memory.load('key', 1) is None
 
 
 @pytest.mark.parametrize('bad', ['model: a', '[]', 'model: a\ninput: b\nrun: {mode: bad}',

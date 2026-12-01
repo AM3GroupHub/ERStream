@@ -215,7 +215,7 @@ def _print_mace_plan(cfg, atoms):
         head=engine.head_name, gpu_name=props[0].name, born=born, cueq=spec.cueq,
         boundary='periodic' if periodic else 'open', topology_backend=opts.get('topology_backend','auto'),
         zstar_method=zstar_method, kernels=meta.get('kernels_config', {}))
-    allocation = opts.get('memory_model') or allocation_model.load(key) or allocation_model.fallback(spec.precision,born)
+    allocation = opts.get('memory_model') or allocation_model.load(key, len(atoms)) or allocation_model.fallback(spec.precision,born)
     allocation = dict(allocation, checkpoint_sha256=checkpoint_hash(model_path))
     report = generate_candidates(
         atoms.positions, atoms.cell.array if periodic else None, long_range=engine.has_long_range, available=len(devs),

@@ -7,6 +7,8 @@
   earlier in the same process. Mixed-precision results can change slightly, within FP32 rounding.
 - **Small systems.** Automatic planning no longer fails when the memory probe of a small system cannot resolve
   per-atom growth (for example, 768 atoms with Z*(pair)). It uses a conservative bound for that system only.
+- **Memory estimates.** A saved estimate is no longer reused for a larger system than the one it was measured on.
+  Automatic planning measures again instead; `erstream plan` uses its conservative default.
 - **Documentation.** The README and citation metadata link to the paper (arXiv:2611.37665). The README and DPA4C-ER
   guide state which GPU tests were run for this release.
 

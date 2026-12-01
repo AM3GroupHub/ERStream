@@ -43,7 +43,8 @@ def path_for(key):
     return Path(os.environ.get('ERS_CACHE_DIR', '~/.cache/erstream')).expanduser()/'memory'/f'{key}.json'
 
 
-def load(key):
+def load(key, atoms):
+    """Saved estimate for ``key`` if it was measured on a system of at least ``atoms`` atoms, else None."""
     try:
         value = json.loads(path_for(key).read_text())
         required = ('tile_atom_bytes', 'edge_bytes', 'fixed_bytes', 'degree', 'topology_node_bytes',
@@ -52,6 +53,8 @@ def load(key):
             return None
         if any(not math.isfinite(value[k]) or value[k] < 0 for k in required):
             return None
+        if value.get('system_atoms', 0) < atoms:
+            return None  # measured on a smaller system, or size not recorded: measure again
         if not value.get('reusable', True) or value['tile_atom_bytes'] + value.get('tile_owner_bytes', 0.) <= 0:
             return None  # no per-atom growth was resolved: measure again for this system
         return value
@@ -61,7 +64,7 @@ def load(key):
 
 def save(key, value):
     if not value.get('reusable', True):
-        return  # the key has no system size, so a small-system bound must not serve a larger system
+        return  # an upper bound for one small system, not a measured slope
     path = path_for(key)
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False) as stream:
@@ -177,7 +180,7 @@ def probe(engine, positions, numbers, cell, *, precision, born=False, topology_b
         observations.append(dict(owners=int(count), nodes=info['peak_tile_nodes'], edges=info['tile_edges'],
                                  active_bytes=active, topology_bytes=info['topo_bytes'], baseline_bytes=resident_model))
         del ts, own, force
-    return fit(observations, base)
+    return dict(fit(observations, base), system_atoms=len(positions))
 
 
 #: Bytes per atom of the per-call cell list and scratch of streamed topology (CellList x fp64, images k and

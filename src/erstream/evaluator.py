@@ -423,7 +423,7 @@ def _build_mace_evaluator(model_path, atoms, *, devices='all', precision='mixed'
             head=meta.get('head', head), gpu_name=props[0].name, born=compute_born or efield is not None,
             cueq=cueq, boundary='periodic' if periodic else 'open', topology_backend=topology_backend,
             zstar_method=resolved_pair_schedule, kernels=applied_kernels)
-        allocation = memory_model or allocation_model.load(calibration_id)
+        allocation = memory_model or allocation_model.load(calibration_id, len(atoms))
         needs_probe = torch.device(devs[0]).type == 'cuda'
         if needs_probe and (allocation is None or not allocation.get('probe_completed')) and (not memory_probe or planner == 'model'):
             raise PlannerRefusal('unknown checkpoint requires an on-GPU memory calibration probe before automatic execution')
@@ -572,7 +572,7 @@ def _build_mace_evaluator(model_path, atoms, *, devices='all', precision='mixed'
                 gpu_name=props[0].name,born=compute_born or efield is not None,cueq=cueq,
                 boundary='periodic' if periodic else 'open',topology_backend=topology_backend,
                 zstar_method=resolved_pair_schedule,kernels=applied_kernels)
-            allocation=allocation or allocation_model.load(key)
+            allocation=allocation or allocation_model.load(key, len(atoms))
             if not calibrated(allocation) and memory_probe:
                 try:
                     allocation=allocation_model.probe(engine,atoms.positions,atoms.numbers,
