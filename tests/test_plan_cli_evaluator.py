@@ -25,6 +25,35 @@ def test_planner_memory_model():
         plan_tiles(r, None, rc=0.3, hops=2, skin=0.1, gpus=1, precision='fp64', device='cpu', total_memory=1e9)
 
 
+def test_small_system_probe_is_bounded_and_not_reused(tmp_path, monkeypatch):
+    """Samples that resolve no growth give a positive upper bound, used only for the system that was measured."""
+    from erstream.plan import memory
+    monkeypatch.setenv('ERS_CACHE_DIR', str(tmp_path))
+    base = memory.fallback('mixed', born=True)
+    # Measured on an RTX 5090 (MACE-ER-T1, 768 water atoms, Z*(pair)).
+    obs = [dict(owners=512, nodes=2416, edges=79158, active_bytes=241680384, topology_bytes=897314, baseline_bytes=50414080),
+           dict(owners=768, nodes=3125, edges=119000, active_bytes=244257280, topology_bytes=1343375, baseline_bytes=50414080)]
+    model = memory.fit(obs, base)
+    assert model['tile_atom_bytes'] > 0 and not model['reusable']
+    for o in obs:
+        assert model['tile_atom_bytes']*o['nodes'] + model['edge_bytes']*o['edges'] + model['tile_fixed_bytes'] >= o['active_bytes']
+    memory.save('small', model)
+    assert memory.load('small') is None
+    growing = [dict(o, active_bytes=o['nodes']*250_000 + o['edges']*base['edge_bytes']) for o in obs]
+    model = memory.fit(growing, base)
+    assert model['reusable']
+    memory.save('normal', model)
+    assert memory.load('normal')['tile_atom_bytes'] == model['tile_atom_bytes']
+    single = memory.fit(growing[-1:], base)  # one sample size
+    assert single['reusable'] is True
+    memory.save('single', single)
+    assert memory.load('single')['tile_atom_bytes'] == single['tile_atom_bytes']
+    # Entries with no per-atom term, as written by version 0.1.0, are measured again.
+    old = {k: v for k, v in model.items() if k != 'reusable'}
+    memory.save('old', dict(old, tile_atom_bytes=0., tile_owner_bytes=0.))
+    assert memory.path_for('old').exists() and memory.load('old') is None
+
+
 @pytest.mark.parametrize('bad', ['model: a', '[]', 'model: a\ninput: b\nrun: {mode: bad}',
                                 'model: a\ninput: b\nevaluator: {typo: 1}'])
 def test_bad_config(tmp_path, bad):

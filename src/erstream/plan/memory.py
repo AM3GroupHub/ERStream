@@ -52,12 +52,16 @@ def load(key):
             return None
         if any(not math.isfinite(value[k]) or value[k] < 0 for k in required):
             return None
+        if not value.get('reusable', True) or value['tile_atom_bytes'] + value.get('tile_owner_bytes', 0.) <= 0:
+            return None  # no per-atom growth was resolved: measure again for this system
         return value
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
 def save(key, value):
+    if not value.get('reusable', True):
+        return  # the key has no system size, so a small-system bound must not serve a larger system
     path = path_for(key)
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False) as stream:
@@ -92,6 +96,13 @@ def fit(observations, base, *, safety=1.35):
         node = max(0.,float(np.linalg.lstsq(np.stack([sizes,np.ones_like(sizes)],axis=1),active,rcond=None)[0][0]))
     else:
         node = max(0.,active[0]/max(1,sizes[0]))
+    # Samples of a small system can be too similar to resolve any growth (slopes of zero). Charge all measured
+    # workspace to the nodes: an upper bound for this system, not a slope to reuse for larger ones.
+    reusable = bool(node + owner > 0)
+    if not reusable:
+        node = max(a/max(1., n) for a, n in zip(active, sizes))
+        if node <= 0:
+            node = max(o['active_bytes']/max(1, o['nodes']) for o in observations)
     # The measured slope replaces the unmeasured fallback (which bounds any checkpoint and overestimated
     # the measured Born tile workspace about 5-7x); the fixed term below keeps every sample enveloped.
     node = node*safety
@@ -107,7 +118,7 @@ def fit(observations, base, *, safety=1.35):
                  degree=max(32., 1.25*max(o['edges']/max(1,o['nodes']) for o in observations)),
                  topology_bytes_per_owned_atom=max(256.,1.1*max(o['topology_bytes']/max(1,o['nodes']) for o in observations)),
                  topology_edge_bytes=max(8.,1.1*max((o['topology_bytes']-base['topology_node_bytes']*o['nodes'])/max(1,o['edges']) for o in observations)),
-                 observations=observations, safety=safety, probe_completed=True, status='checkpoint tile probe; solver/global estimates analytical')
+                 observations=observations, safety=safety, probe_completed=True, reusable=reusable, status='checkpoint tile probe; solver/global estimates analytical')
     return model
 
 

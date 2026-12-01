@@ -5,6 +5,8 @@
 - **Multi-head models.** Multi-head MACE models load in mixed precision with the default kernels when `head` is given.
 - **FP64 accuracy.** FP64 cuEquivariance results no longer lose accuracy when a mixed-precision model was loaded
   earlier in the same process. Mixed-precision results can change slightly, within FP32 rounding.
+- **Small systems.** Automatic planning no longer fails when the memory probe of a small system cannot resolve
+  per-atom growth (for example, 768 atoms with Z*(pair)). It uses a conservative bound for that system only.
 - **Documentation.** The README and citation metadata link to the paper (arXiv:2611.37665). The README and DPA4C-ER
   guide state which GPU tests were run for this release.
 
