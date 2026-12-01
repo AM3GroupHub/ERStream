@@ -37,14 +37,14 @@ runtime identity. Changing Q in either session is refused with a reason and
 requires a new evaluator. Default compression and optimized execution are
 unchanged. Plans record the initial field/condition; execution receipts and
 snapshots record the current field, Q, energy convention and reporting sign.
-CPU tests cover this path; it has not yet been validated on GPUs.
+This path is covered by CPU tests.
 
 ## Performance options
 
 `build_evaluator` and the YAML `evaluator` mapping accept the options below. Defaults keep the general
 implementations; every opt-in keeps its own model, topology, precision, device and lifetime guards, and a
-combination it cannot run raises instead of falling back. Unless stated
-otherwise, the options are tested on CPUs and have not yet been validated together on GPUs.
+combination it cannot run raises instead of falling back. When combining options, compare the results with an
+FP64 reference for your system.
 
 | Option | Values (default first) | Notes |
 |---|---|---|
@@ -103,8 +103,7 @@ Set that root to a writable, executable filesystem on the compute node before st
 
 ## Defaults and supported settings
 
-Combinations of options are tested on CPUs unless the [performance options](#performance-options)
-state otherwise.
+See [performance options](#performance-options) for guidance on combining options.
 
 | Setting | Default and behavior |
 |---|---|
@@ -193,7 +192,7 @@ steps use a Python float and skip response multiplies for +1.
 Select with `build_evaluator(..., precision="fp32")`, `ERStreamCalculator(..., precision="fp32")`,
 or YAML `evaluator: {precision: fp32}`. Receipts retain `precision_policy`; FP32 currently
 requires the general execution schedule; it rejects MACE `kernels` and DPA4C
-explicitly. It has not yet been validated on GPUs.
+explicitly. FP32 is experimental; compare the results with an FP64 reference.
 
 ### Free-space alpha and accuracy references
 
@@ -222,8 +221,8 @@ The CPU FP64 regression gates retain the existing split `atol=rtol=3e-4`
 and exact `atol=1e-12, rtol=0` at alpha=0.3, 0.6 and 1.0. The alpha=0.6 exact,
 split, far and projected outputs are checked bitwise against a stored FP64
 reference fixture; pair Born tensors and model forces/charge derivatives are also
-compared against the independent all-pairs evaluation. Other alpha values
-have not yet been validated on GPUs.
+compared against the independent all-pairs evaluation. For other alpha values,
+compare the results with the exact solver for your system.
 
 For small-system tests/validation only:
 

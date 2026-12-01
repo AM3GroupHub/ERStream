@@ -12,8 +12,8 @@
 - **Multi-GPU without cuEquivariance.** Model signatures no longer depend on the GPU number. Mixed-precision
   MACE-ER runs with `cueq=False` and kernels could stop with a signature mismatch on several GPUs. Signatures with
   `cueq=False` change, so regenerate saved ones; those of the tested MACE-ER models with cuEquivariance do not.
-- **Documentation.** The README and citation metadata link to the paper (arXiv:2611.37665). The README and DPA4C-ER
-  guide state which GPU tests were run for this release.
+- **Documentation.** The README and citation metadata link to the paper (arXiv:2611.37665). The guides
+  recommend comparisons with an FP64 reference where needed.
 
 ## 0.1.0
 

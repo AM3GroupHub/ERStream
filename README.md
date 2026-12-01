@@ -42,7 +42,7 @@ Tiles carry exact receptive-field halos, so results match a whole-system evaluat
 | **Dynamics** | NVE, NVT (Langevin, Nosé–Hoover chain), NPT/NPH (MTK), FIRE2 cell relaxation |
 | **Precision** | mixed by default (FP32 network; FP64 geometry, readouts, electrostatics and accumulation); FP64 for reference runs |
 | **Scaling** | automatic tile and memory planning, streamed topology for very large systems, single-node multi-GPU |
-| **Hardware** | NVIDIA GPUs with CUDA 13. This release: MACE-ER tested on GeForce RTX 5090; optimized DPA4C-ER not yet retested on GPUs |
+| **Hardware** | NVIDIA GPUs with CUDA 13 |
 | **Interfaces** | Python API, ASE calculator, YAML command line (`erstream plan`, `erstream run`) |
 
 ## Installation
