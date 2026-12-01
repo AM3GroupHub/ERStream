@@ -3,7 +3,8 @@
 """Checkpoint-bound optional kernels: defaults for mixed precision, explicit mappings otherwise.
 
 The digest is computed after precision/conversion and before either transform.
-It covers cutoff, basis count, all state bytes, module classes and extra_repr.
+It covers cutoff, basis count, all state bytes, module classes and extra_repr,
+and does not depend on the device.
 """
 import hashlib
 import json
@@ -26,6 +27,17 @@ def _semantic_attributes(module):
     return result
 
 
+def _description(module):
+    # PyTorch's own text for these containers names the device (cuda:0, cuda:1, ...). Use the entry names in
+    # order instead; the state covers each entry's shape, dtype and bytes. Other descriptions are kept.
+    describe = type(module).extra_repr
+    if describe is torch.nn.ParameterDict.extra_repr:
+        return str(list(module.keys()))
+    if describe is torch.nn.ParameterList.extra_repr:
+        return str(len(module))
+    return module.extra_repr()
+
+
 def model_signature(model):
     """Return the signature to explicitly authorize for this resolved model.
 
@@ -37,7 +49,7 @@ def model_signature(model):
     if base is not None:
         return base
     h = hashlib.sha256()
-    h.update(json.dumps([(n, type(m).__module__, type(m).__qualname__, m.extra_repr(), _semantic_attributes(m))
+    h.update(json.dumps([(n, type(m).__module__, type(m).__qualname__, _description(m), _semantic_attributes(m))
                          for n, m in model.named_modules()]).encode())
     for name, tensor in sorted(model.state_dict().items()):
         t = tensor.detach().cpu().contiguous()

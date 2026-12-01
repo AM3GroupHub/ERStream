@@ -303,3 +303,41 @@ def test_indexed_state_and_native_backend_refusal():
         block(torch.eye(2), torch.zeros(2, block.node_feats_irreps.dim),
               torch.zeros(1, block.edge_attrs_irreps.dim),
               torch.zeros(1, block.edge_feats_irreps.dim), torch.tensor([[0], [1]]))
+
+
+def test_signature_does_not_depend_on_device(monkeypatch):
+    """Each GPU process must resolve the same signature; PyTorch describes parameter containers with their device."""
+    model = torch.nn.Module()
+    model.weights = torch.nn.ParameterList([torch.nn.Parameter(torch.arange(4.))])
+    model.named = torch.nn.ParameterDict({'a': torch.nn.Parameter(torch.ones(2))})
+    signatures = []
+    for device in ('cuda:0', 'cuda:1'):
+        for container in (torch.nn.ParameterList, torch.nn.ParameterDict):
+            monkeypatch.setattr(container, 'extra_repr', lambda self, device=device: f'Parameter ({device})')
+        signatures.append(model_signature(model))
+    assert signatures[0] == signatures[1]
+    with torch.no_grad():
+        model.weights[0][1] += 1e-6
+    assert model_signature(model) != signatures[0]
+    # Entry order and descriptions written by subclasses still count.
+    values = dict(a=torch.nn.Parameter(torch.ones(2)), b=torch.nn.Parameter(torch.ones(2)))
+    ordered = []
+    for names in (('a', 'b'), ('b', 'a')):
+        model = torch.nn.Module()
+        model.named = torch.nn.ParameterDict()
+        for name in names:
+            model.named[name] = values[name]
+        ordered.append(model_signature(model))
+    assert ordered[0] != ordered[1]
+
+    class Custom(torch.nn.ParameterList):
+        text = 'first'
+
+        def extra_repr(self):
+            return type(self).text
+
+    model = torch.nn.Module()
+    model.weights = Custom([values['a']])
+    first = model_signature(model)
+    Custom.text = 'second'
+    assert model_signature(model) != first
