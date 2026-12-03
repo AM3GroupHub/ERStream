@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = 'src/erstream/backends/dpa4c/source-manifest.json'
 PRODUCERS = 'src/erstream/backends/dpa4c/compat/toolkit-producers.json'
 SCHEMA = 'erstream-dpa4c-source-manifest-v1'
-PLUGIN = 'plugins/dpa4c-er'
+PLUGIN = 'plugins/deepmd-lr'
 NATIVE = 'native/dpa4c'
 PLUGIN_SUFFIXES = {'.py', '.toml', '.md', ''}
 NATIVE_SUFFIXES = {'.cu', '.cuh', '.h', '.json'}
@@ -128,7 +128,7 @@ def build_producers(root: Path, toolkit_root: Path) -> dict:
         node.decorator_list = []
         spec['ast_sha256'] = hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
     old['profiles'] = {'0.5.0': profile}
-    old['backend_neighbor_sha256'] = sha256(root / 'plugins/dpa4c-er/deepmd_lr/nvalchemi/nlist.py')
+    old['backend_neighbor_sha256'] = sha256(root / 'plugins/deepmd-lr/deepmd_lr/nvalchemi/nlist.py')
     old['head_primer_sha256'] = sha256(root / 'src/erstream/backends/dpa4c/runtime_ops/sto_pme_plan.py')
     return old
 

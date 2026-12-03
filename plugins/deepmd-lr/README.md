@@ -32,7 +32,7 @@ transaction and a separate Python 3.12 environment, from the ERStream source
 root:
 
 ```bash
-python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/dpa4c-er
+python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/deepmd-lr
 ```
 
 ERStream checks the installed plugin against the per-file hashes recorded in
@@ -45,7 +45,7 @@ profile.
 In the DPA4C environment, from the ERStream source root:
 
 ```bash
-python -m pytest plugins/dpa4c-er/tests
+python -m pytest plugins/deepmd-lr/tests
 ```
 
 ERStream's own test run collects these tests when DeePMD-kit and Toolkit-Ops are

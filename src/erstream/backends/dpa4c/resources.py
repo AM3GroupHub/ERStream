@@ -84,8 +84,8 @@ def source_files(root):
     rel = package + '/compat/toolkit-producers.json'
     entries[rel] = contained(root, rel)
     for name in source_manifest(root)['plugin']['files']:
-        if name.startswith('plugins/dpa4c-er/'):
-            dest = 'backend/' + name.removeprefix('plugins/dpa4c-er/')
+        if name.startswith('plugins/deepmd-lr/'):
+            dest = 'backend/' + name.removeprefix('plugins/deepmd-lr/')
             entries[dest] = contained(root, name)
     for name in ('NOTICE', 'LICENSE', 'COPYING'):
         entries['notices/' + name] = contained(root, name)

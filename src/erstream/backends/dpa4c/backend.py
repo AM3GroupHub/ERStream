@@ -289,8 +289,8 @@ def plugin_identity():
                     if name.startswith('backend/deepmd_lr/') and name.endswith('.py')}
     except RuntimeError:
         files = resources.source_manifest()['plugin']['files']
-        expected = {name.removeprefix('plugins/dpa4c-er/'): digest for name, digest in files.items()
-                    if name.startswith('plugins/dpa4c-er/deepmd_lr/') and name.endswith('.py')}
+        expected = {name.removeprefix('plugins/deepmd-lr/'): digest for name, digest in files.items()
+                    if name.startswith('plugins/deepmd-lr/deepmd_lr/') and name.endswith('.py')}
     if not expected:
         raise ValueError('missing frozen DPA plugin identities')
     for name, digest in expected.items():
@@ -312,7 +312,7 @@ def load_model(path, *, precision='mixed', cueq=None, device='cuda:0', head=None
         from deepmd_lr.ase import load_model as upstream_load
     except (ModuleNotFoundError, PackageNotFoundError) as error:
         if isinstance(error,PackageNotFoundError) or (error.name or '').split('.')[0] in {'deepmd','deepmd_lr','nvalchemiops'}:
-            raise RuntimeError('DPA dependencies missing; install the dpa4c extra and the plugins/dpa4c-er plugin') from error
+            raise RuntimeError('DPA dependencies missing; install the dpa4c extra and the plugins/deepmd-lr plugin') from error
         raise
     if precision == 'fp64':
         # Record what the checkpoint stores, then build an all-FP64 network.

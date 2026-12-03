@@ -36,7 +36,7 @@ Tiles carry exact receptive-field halos, so results match a whole-system evaluat
 
 | | |
 |---|---|
-| **Models** | MACE-ER (one- and two-layer MACE with learned charges) via [mace-er](https://github.com/AM3GroupHub/mace-er); DPA4C-ER via the bundled DeePMD-kit plugin ([plugins/dpa4c-er](plugins/dpa4c-er)) |
+| **Models** | MACE-ER (one- and two-layer MACE with learned charges) via [mace-er](https://github.com/AM3GroupHub/mace-er); DPA4C-ER via the bundled DeePMD-kit plugin ([plugins/deepmd-lr](plugins/deepmd-lr)) |
 | **Outputs every step** | energy, forces, stress/virial, learned charges, Z\*(pair) (all nine components) |
 | **Boundaries** | fully periodic (SPME), slab, isolated (free space); optional uniform external field |
 | **Dynamics** | NVE, NVT (Langevin, Nosé–Hoover chain), NPT/NPH (MTK), FIRE2 cell relaxation |
@@ -59,7 +59,7 @@ python -m pip install 'cuequivariance-ops-torch-cu13==0.12.0'
 For DPA4C-ER, in a separate environment:
 
 ```bash
-python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/dpa4c-er
+python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/deepmd-lr
 ```
 
 Then follow the [native build instructions](docs/dpa4c-er.md#native-builds) before using optimized DPA4C-ER execution. Only load trusted checkpoints: loading PyTorch checkpoints may execute code.

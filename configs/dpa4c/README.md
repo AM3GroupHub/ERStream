@@ -10,10 +10,10 @@ Use a **separate Python 3.12 environment** for the DPA4C-ER reference profile. F
 repository root:
 
 ```bash
-python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/dpa4c-er
+python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/deepmd-lr
 ```
 
-`plugins/dpa4c-er` is the DPA4C-ER model plugin shipped with ERStream (import
+`plugins/deepmd-lr` is the DPA4C-ER model plugin shipped with ERStream (import
 package `deepmd_lr`). Install it from that path in the same resolver transaction;
 its version number alone is not an identity check.
 `src/erstream/backends/dpa4c/source-manifest.json` records each plugin file's hash

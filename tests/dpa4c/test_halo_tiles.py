@@ -17,7 +17,7 @@ pytest.importorskip('deepmd', reason='the pinned partitioner imports the DPA run
 
 @pytest.fixture(autouse=True)
 def _pinned_path(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / 'plugins/dpa4c-er'))
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / 'plugins/deepmd-lr'))
 
 
 def _water(nmol, cell, seed):

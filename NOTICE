@@ -14,13 +14,13 @@ Components under the Apache License 2.0
 See licenses/Apache-2.0.txt and licenses/NVALCHEMI_APACHE_2.0.txt.
 
 Bundled deepmd-lr
-- plugins/dpa4c-er contains upstream code from AM3GroupHub/deepmd-lr commit
+- plugins/deepmd-lr contains upstream code from AM3GroupHub/deepmd-lr commit
   64ac787bb3f75a9cf7f3d826d4318f42c8b125db, licensed under MIT:
   Copyright (c) 2026 the AM3 group, National University of Singapore.
-  The upstream permission and warranty notice is retained in plugins/dpa4c-er/LICENSE.
+  The upstream permission and warranty notice is retained in plugins/deepmd-lr/LICENSE.
 - ERStream modifications and ERStream-only modules in that bundle are licensed under
   LGPL-3.0-or-later, Copyright (c) 2026 Xiaoyun Yu and ERStream contributors.
-  plugins/dpa4c-er/LICENSE.ERStream contains the LGPL text; COPYING contains the GPL text
+  plugins/deepmd-lr/LICENSE.ERStream contains the LGPL text; COPYING contains the GPL text
   incorporated by the LGPL. Mixed files identify the upstream code and ERStream modifications.
   The Python import package deepmd_lr and distribution deepmd-lr keep their names.
 

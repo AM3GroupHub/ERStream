@@ -30,7 +30,7 @@ Initial release. ERStream evaluates long-range machine-learning interatomic pote
 on one GPU or on the GPUs of one node, partitioning each force call at the global electrostatic solve.
 
 - **Models.** MACE-ER (MACE-ER-T1, MACE-ER-T2) through the pinned mace-er package, short-range MACE models,
-  and DPA4C-ER through the bundled DeePMD-kit plugin in `plugins/dpa4c-er`.
+  and DPA4C-ER through the bundled DeePMD-kit plugin in `plugins/deepmd-lr`.
 - **Observables.** Energies, forces, periodic virial and stress, learned charges and the nine-component pair
   response Z*(pair) behind Born effective charges on every step; optional uniform external field; opt-in
   per-term and per-atom energy reporting.

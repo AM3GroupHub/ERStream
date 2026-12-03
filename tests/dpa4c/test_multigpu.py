@@ -88,7 +88,7 @@ def water():
 
 def runtime(monkeypatch):
     pytest.importorskip('deepmd', reason='real DPA CPU replay requires the DPA runtime')
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / 'plugins/dpa4c-er'))
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / 'plugins/deepmd-lr'))
     from deepmd_lr.nvalchemi import driver
     monkeypatch.setattr(driver, 'GpuNeighborList', DenseCPUList)
     return driver

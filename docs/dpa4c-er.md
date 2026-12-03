@@ -1,6 +1,6 @@
 # DPA4C-ER
 
-DPA4C-ER models run through the DeePMD-kit model plugin bundled in [plugins/dpa4c-er](../plugins/dpa4c-er)
+DPA4C-ER models run through the DeePMD-kit model plugin bundled in [plugins/deepmd-lr](../plugins/deepmd-lr)
 (import package `deepmd_lr`). This page covers installation, native builds, configuration, outputs, multi-GPU
 execution and the GPU gates. General options are in the [user guide](user-guide.md).
 
@@ -9,7 +9,7 @@ execution and the GPU gates. General options are in the [user guide](user-guide.
 Use a separate Python 3.12 environment; the DPA4C and MACE dependency pins conflict. From the repository root:
 
 ```bash
-python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/dpa4c-er
+python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/deepmd-lr
 ```
 
 Install the plugin from that path in the same resolver transaction. ERStream verifies the installed plugin against
