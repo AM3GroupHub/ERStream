@@ -17,6 +17,13 @@ NATIVE_FILES = {
 PROFILES = ('v100', 'h100', 'rtx5090', 'b200')
 
 
+def native_source_path(role, name):
+    """One source tree; each entry point retains its own hashed contract."""
+    if role not in NATIVE_FILES or name not in NATIVE_FILES[role]:
+        raise ValueError('unknown native source')
+    return f'native/dpa4c/{role}/source.json' if name == 'source.json' else f'native/dpa4c/{name}'
+
+
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -68,11 +75,10 @@ def source_files(root):
     """Explicit groups plus the pinned plugin and private runtime Python closure."""
     root = Path(root).resolve()
     entries = {}
-    for family in ('sto', 'water'):
-        for role, names in NATIVE_FILES.items():
-            for name in names:
-                rel = f'native/dpa4c/{family}/{role}/{name}'
-                entries[rel] = contained(root, rel)
+    for role, names in NATIVE_FILES.items():
+        for name in names:
+            rel = native_source_path(role, name)
+            entries[rel] = contained(root, rel)
     package = 'src/erstream/backends/dpa4c'
     for name in PROFILES:
         rel = f'{package}/profiles/{name}.json'
@@ -229,7 +235,7 @@ def producer_source_identity(source_root, producer, name):
 
 def allowed_resource(name):
     safe_relative(name)
-    native = {f'native/dpa4c/{family}/{role}/{file}' for family in ('sto', 'water')
+    native = {native_source_path(role, file)
               for role, names in NATIVE_FILES.items() for file in names}
     if name in native:
         return True

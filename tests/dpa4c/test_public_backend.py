@@ -562,7 +562,8 @@ def test_fresh_artifact_snapshot_is_contained_and_rechecked_without_loading(tmp_
     (original/'binary-inspection.txt').write_text('synthetic sm_100\n')
     receipt.update(status='built',library='library.so',library_sha256=backend.sha256(original/'library.so'),
         binary_architectures=['sm_100'],build_log_sha256=backend.sha256(original/'build.log'),
-        binary_inspection_sha256=backend.sha256(original/'binary-inspection.txt'),executed_commands=receipt['commands'],native_abi={})
+        binary_inspection_sha256=backend.sha256(original/'binary-inspection.txt'),executed_commands=receipt['commands'],native_abi={
+            'native_tile_limit':32768,'namespace':receipt['inputs']['abi']['namespace']})
     (original/'build.json').write_text(json.dumps(receipt))
     workspace=tmp_path/'workspace';workspace.mkdir()
     monkeypatch.setattr(torch.ops,'load_library',lambda *a:pytest.fail('native library loaded on CPU'))

@@ -1,0 +1,30 @@
+{
+  "status": "source-only",
+  "namespace": "ERSTREAM_DPA_NAMESPACE",
+  "scope": "experimental C32/L2 no-spin saved-state descriptor tile replay",
+  "source_sha256": {
+    "dpa4c_graph_compress.cuh": "23aa646a17e4793eff102165da393f13e6cf49738c1eabfe33a6dfe90bc3142a",
+    "dpa4c_graph_compress_kernel.cuh": "2ca51e9432bcbbda52350a9ff2f8c404bcf7c806a646c34e75e8dc5d8d8d7afb",
+    "dpa4c_graph_compress_launch.h": "3cd74d0058d5753ad9c16ccd7ffe05a1fad44ca16c8169e440732109c1626995",
+    "state_readout.cu": "0f085e2ffea940e0f2d435c8e066bfb6a85000efdf2fc9acd8eeffb1d2963081"
+  },
+  "distribution": "source-only; compile for the target device",
+  "schema": "erstream-dpa4c-native-source-v1",
+  "table_layouts": [
+    "shared",
+    "folded_type_pair"
+  ],
+  "native_tile_abi": "erstream-dpa-node-tile-v1",
+  "parameterized_node_tiles": [
+    32768
+  ],
+  "layout_node_tiles": {
+    "shared": [
+      32768
+    ],
+    "folded_type_pair": [
+      32768
+    ]
+  },
+  "tile_policy": "One compiled limit/host ABI for both layouts; shared candidate supports 32K/64K, folded candidate and saved-state replay use 32K."
+}

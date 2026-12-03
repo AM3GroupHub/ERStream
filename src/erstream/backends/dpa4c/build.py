@@ -3,7 +3,7 @@
 """Content-addressed native build plans and fresh, architecture-checked receipts.
 
 Preparation never probes CUDA or compiles native source. Execution is explicit and
-is not numerical qualification. Water variants use compile-time namespaces and explicit 32768/65536 bounds.
+is not numerical qualification. Both table layouts use compile-time namespaces and an explicit tile-limit ABI.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ import subprocess
 import sysconfig
 
 from .config import resolve_config
-from .resources import NATIVE_FILES, PROFILES, contained, resource_root, sha256, verify_resources
+from .resources import NATIVE_FILES, PROFILES, native_source_path, contained, resource_root, sha256, verify_resources
 
 
 def identity(value):
@@ -104,13 +104,16 @@ def native_plan(family, role, profile_name, toolchain, *, resources=None, config
     _complete_toolchain(profile, toolchain)
     root = Path(resources) if resources is not None else resource_root()
     verify_resources(root)
-    prefix = f'native/dpa4c/{family}/{role}'
-    entries = {name: sha256(contained(root, prefix + '/' + name)) for name in NATIVE_FILES[role]}
-    contract = json.loads(contained(root, prefix + '/source.json').read_text())
+    entries = {name: sha256(contained(root, native_source_path(role, name))) for name in NATIVE_FILES[role]}
+    contract = json.loads(contained(root, native_source_path(role, 'source.json')).read_text())
+    layout = 'folded_type_pair' if family == 'sto' else 'shared'
+    if config.node_tile not in contract['layout_node_tiles'][layout]:
+        raise ValueError('unsupported native table layout/tile combination')
     recorded = contract.get('candidate_sha256', contract.get('source_sha256'))
     if {n: h for n, h in entries.items() if n != 'source.json'} != recorded:
         raise ValueError('native source contract mismatch')
-    variant = (family, role) == ('water', 'candidate')
+    contract = {**contract, 'table_layout': layout,
+                'folded_pair_tables': layout == 'folded_type_pair'}
     # Hash the complete logical build identity before inserting the namespace
     # and commands, avoiding a circular key dependency.
     registration_key = identity(dict(
@@ -122,7 +125,7 @@ def native_plan(family, role, profile_name, toolchain, *, resources=None, config
         python_include_abi=sysconfig.get_config_var('SOABI')))
     namespace = registration_namespace(family, role, config.node_tile, registration_key)
     abi = {'family': family, 'role': role, 'node_tile': config.node_tile,
-           'native_tile_limit': config.node_tile, 'requires_tile_abi': variant,
+           'native_tile_limit': config.node_tile, 'requires_tile_abi': True,
            'namespace': namespace, 'structural_contract': contract}
     inputs = {'schema': 'erstream-dpa4c-native-key-v1', 'sources': entries,
               'profile': profile, 'abi': abi, 'toolchain': toolchain,
@@ -137,8 +140,8 @@ def native_plan(family, role, profile_name, toolchain, *, resources=None, config
              '-I${TORCH_ROOT}/include', '-I${TORCH_ROOT}/include/torch/csrc/api/include',
              '-I${PYTHON_INCLUDE}', '-I${CUDA_ROOT}/include', '-I.']
     flags += ['-DERSTREAM_DPA_NAMESPACE=' + namespace]
-    if variant:
-        flags += ['-DERSTREAM_DPA_NODE_TILE_LIMIT=' + str(config.node_tile)]
+    flags += ['-DERSTREAM_DPA_NODE_TILE_LIMIT=' + str(config.node_tile),
+              '-DERSTREAM_DPA_TABLE_LAYOUT=' + str(int(layout == 'folded_type_pair'))]
     for name in entries:
         if name.endswith('.cu'):
             commands.append(['${NVCC}', '-ccbin', '${CXX}', *flags, *profile['cuda_cflags'],
@@ -169,9 +172,8 @@ def prepare_native(family, role, profile, toolchain, *, resources=None, cache=No
     target = contained(base, plan['build_key'])
     # An occupied key is never overwritten or silently adopted.
     target.mkdir(parents=True, exist_ok=False)
-    prefix = f'native/dpa4c/{family}/{role}'
     for name in NATIVE_FILES[role]:
-        shutil.copyfile(contained(root, prefix + '/' + name), target / name)
+        shutil.copyfile(contained(root, native_source_path(role, name)), target / name)
     (target / 'build.json').write_text(json.dumps(plan, indent=2) + '\n')
     return target
 

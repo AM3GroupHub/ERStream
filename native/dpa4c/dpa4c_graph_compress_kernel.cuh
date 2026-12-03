@@ -22,6 +22,16 @@ namespace ERSTREAM_DPA_IMPL_NAMESPACE {
 // and it keeps the concurrent groups of one warp on distinct banks.
 constexpr int kModeStride = kMaxRadialModes + 4;
 
+// The policy is constant in each library, including both VJP scans.
+__device__ __forceinline__ const float* radial_table(
+    const Arguments& args, int center_type, int source_type) {
+  if constexpr (kTableLayout == TableLayout::FoldedTypePair) {
+    const long pair_table = static_cast<long>(center_type)*args.type_count+source_type;
+    return args.table + pair_table*args.interval_count*args.table_width*6;
+  }
+  return args.table;
+}
+
 // === Native spin block accessors ===
 //
 // Channel zero of each spin block is the node-local on-site channel, which is
@@ -80,6 +90,291 @@ __device__ __forceinline__ void decode_spin_tensor_pair(int entry,
                                                         int& column) {
   row = entry;
   column = 1;
+}
+
+template <int Channels, int Lmax, bool HasSpin>
+__device__ __forceinline__ void readout_state(
+    const Arguments& args, long node, int thread, int center_type,
+    const float* moments) {
+  using P = Profile<Channels, Lmax, HasSpin>;
+  // === Step 4. Align and project the wide degrees ===
+  __shared__ float aligned[P::AlignedWidth];
+  if (thread < P::C1) {
+#pragma unroll
+    for (int component = 0; component < 3; ++component) {
+      float value = 0.0f;
+      for (int input = 0; input < P::C1; ++input) {
+        value = fmaf(moments[P::VectorOffset + component * P::C1 + input],
+                     readout_weight<Channels, Lmax>(args.readout_matrices, 0,
+                                                    input, thread),
+                     value);
+      }
+      aligned[component * P::C1 + thread] = value;
+    }
+  }
+  if (thread < P::C2) {
+#pragma unroll
+    for (int component = 0; component < 5; ++component) {
+      float value = 0.0f;
+      for (int input = 0; input < P::C2; ++input) {
+        value = fmaf(moments[P::TensorOffset + component * P::C2 + input],
+                     readout_weight<Channels, Lmax>(args.readout_matrices, 2,
+                                                    input, thread),
+                     value);
+      }
+      aligned[3 * P::C1 + component * P::C2 + thread] = value;
+    }
+  }
+  __syncthreads();
+
+  __shared__ float probes[P::ProbeWidth];
+  if (thread < P::K1) {
+#pragma unroll
+    for (int component = 0; component < 3; ++component) {
+      float value = 0.0f;
+      for (int input = 0; input < P::C1; ++input) {
+        value = fmaf(aligned[component * P::C1 + input],
+                     readout_weight<Channels, Lmax>(args.readout_matrices, 4,
+                                                    input, thread),
+                     value);
+      }
+      probes[component * P::K1 + thread] = value;
+    }
+  }
+  if (thread < P::K2) {
+#pragma unroll
+    for (int component = 0; component < 5; ++component) {
+      float value = 0.0f;
+      for (int input = 0; input < P::C2; ++input) {
+        value = fmaf(aligned[3 * P::C1 + component * P::C2 + input],
+                     readout_weight<Channels, Lmax>(args.readout_matrices, 6,
+                                                    input, thread),
+                     value);
+      }
+      probes[3 * P::K1 + component * P::K2 + thread] = value;
+    }
+  }
+  __syncthreads();
+
+  // === Step 5. Emit the invariant blocks ===
+  for (int channel = thread; channel < Channels; channel += P::Threads) {
+    store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
+                     node, P::OutputWidth, P::OutputScalar + channel,
+                     moments[P::ScalarOffset + channel]);
+    store_descriptor(
+        args.descriptor, args.output_mean, args.output_inv_std, node,
+        P::OutputWidth, P::OutputType + channel,
+        __ldg(args.type_embedding + static_cast<long>(center_type) * Channels +
+              channel));
+  }
+
+  for (int pair = thread; pair < P::Gram1; pair += P::Threads) {
+    int row, column;
+    decode_upper_pair(pair, P::C1, row, column);
+    float value = 0.0f;
+#pragma unroll
+    for (int component = 0; component < 3; ++component) {
+      value = fmaf(aligned[component * P::C1 + row],
+                   aligned[component * P::C1 + column], value);
+    }
+    store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
+                     node, P::OutputWidth, P::OutputGram1 + pair,
+                     (row == column ? 1.0f : kSqrtTwo) * value);
+  }
+  for (int pair = thread; pair < P::Gram2; pair += P::Threads) {
+    int row, column;
+    decode_upper_pair(pair, P::C2, row, column);
+    float value = 0.0f;
+#pragma unroll
+    for (int component = 0; component < 5; ++component) {
+      value = fmaf(aligned[3 * P::C1 + component * P::C2 + row],
+                   aligned[3 * P::C1 + component * P::C2 + column], value);
+    }
+    store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
+                     node, P::OutputWidth, P::OutputGram2 + pair,
+                     (row == column ? 1.0f : kSqrtTwo) * value);
+  }
+  if constexpr (Lmax >= 3) {
+    if (thread < Lmax - 2) {
+      const int offset = P::HighOffset + (thread == 0 ? 0 : P::High3);
+      const int count = 2 * (3 + thread) + 1;
+      float value = 0.0f;
+      for (int component = 0; component < count; ++component) {
+        const float moment = moments[offset + component];
+        value = fmaf(moment, moment, value);
+      }
+      store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
+                       node, P::OutputWidth, P::OutputGram3 + thread, value);
+    }
+  }
+
+  for (int output = thread; output < P::Bis112; output += P::Threads) {
+    const int tensor_index = output % P::K2;
+    int first, second;
+    decode_upper_pair(output / P::K2, P::K1, first, second);
+    float packed[5];
+    float left[3];
+    float right[3];
+#pragma unroll
+    for (int component = 0; component < 5; ++component) {
+      packed[component] = probes[3 * P::K1 + component * P::K2 + tensor_index];
+    }
+#pragma unroll
+    for (int component = 0; component < 3; ++component) {
+      left[component] = probes[component * P::K1 + first];
+      right[component] = probes[component * P::K1 + second];
+    }
+    float product[3];
+    matrix_vector(packed_to_stf(packed), right, product);
+    const float value =
+        -kInvSqrtFive *
+        (left[0] * product[0] + left[1] * product[1] + left[2] * product[2]);
+    store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
+                     node, P::OutputWidth, P::OutputBis112 + output,
+                     (first == second ? 1.0f : kSqrtTwo) * value);
+  }
+
+  if (thread < P::Bis222) {
+    constexpr int entries[4][3] = {{0, 0, 0}, {0, 0, 1}, {0, 1, 1}, {1, 1, 1}};
+    constexpr float scales[4] = {1.0f, kSqrtThree, kSqrtThree, 1.0f};
+    Matrix3 matrices[3];
+#pragma unroll
+    for (int axis = 0; axis < 3; ++axis) {
+      float packed[5];
+#pragma unroll
+      for (int component = 0; component < 5; ++component) {
+        packed[component] =
+            probes[3 * P::K1 + component * P::K2 + entries[thread][axis]];
+      }
+      matrices[axis] = packed_to_stf(packed);
+    }
+    const float value =
+        kBis222Scale *
+        matrix_trace(matrix_product(matrix_product(matrices[0], matrices[1]),
+                                    matrices[2]));
+    store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
+                     node, P::OutputWidth, P::OutputBis222 + thread,
+                     scales[thread] * value);
+  }
+
+  if constexpr (Lmax >= 3) {
+    for (int record = 0; record < args.coupling_count; ++record) {
+      const int* meta = args.coupling_meta + record * 8;
+      const int degree_1 = meta[0];
+      const int degree_2 = meta[1];
+      const int degree_3 = meta[2];
+      const int nonzero_begin = meta[3];
+      const int nonzero_count = meta[4];
+      const int probe_begin = meta[5];
+      const int probe_count = meta[6];
+      const int coordinate = meta[7];
+      for (int output = thread; output < probe_count; output += P::Threads) {
+        const int selection = __ldg(args.coupling_entry + probe_begin + output);
+        const int index_1 = selection & 0xFF;
+        const int index_2 = (selection >> 8) & 0xFF;
+        const int index_3 = (selection >> 16) & 0xFF;
+        float value = 0.0f;
+        for (int term = 0; term < nonzero_count; ++term) {
+          const int components =
+              __ldg(args.coupling_entry + nonzero_begin + term);
+          const float weight =
+              __ldg(args.coupling_value + nonzero_begin + term);
+          const float first = probe_value<Channels, Lmax>(
+              probes, moments, degree_1, components & 0xFF, index_1);
+          const float second = probe_value<Channels, Lmax>(
+              probes, moments, degree_2, (components >> 8) & 0xFF, index_2);
+          const float third = probe_value<Channels, Lmax>(
+              probes, moments, degree_3, (components >> 16) & 0xFF, index_3);
+          value = fmaf(weight * first * second, third, value);
+        }
+        store_descriptor(
+            args.descriptor, args.output_mean, args.output_inv_std, node,
+            P::OutputWidth, coordinate + output,
+            value * __ldg(args.coupling_value + probe_begin + output));
+      }
+    }
+  }
+
+  for (int output = thread; output < P::Quartic; output += P::Threads) {
+    const int vector_index = output % P::K1;
+    const int tensor_index = output / P::K1;
+    float packed[5];
+    float value[3];
+#pragma unroll
+    for (int component = 0; component < 5; ++component) {
+      packed[component] = probes[3 * P::K1 + component * P::K2 + tensor_index];
+    }
+#pragma unroll
+    for (int component = 0; component < 3; ++component) {
+      value[component] = probes[component * P::K1 + vector_index];
+    }
+    float product[3];
+    matrix_vector(packed_to_stf(packed), value, product);
+    store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
+                     node, P::OutputWidth, P::OutputQuartic + output,
+                     product[0] * product[0] + product[1] * product[1] +
+                         product[2] * product[2]);
+  }
+
+  // === Step 6. Emit the spin invariants of even spin order ===
+  if constexpr (HasSpin) {
+    for (int pair = thread; pair < P::SpinGramVector; pair += P::Threads) {
+      int row, column;
+      decode_upper_pair(pair, P::SpinVectorWidth, row, column);
+      float value = 0.0f;
+#pragma unroll
+      for (int component = 0; component < 3; ++component) {
+        value =
+            fmaf(spin_vector_value<Channels, Lmax>(moments, component, row),
+                 spin_vector_value<Channels, Lmax>(moments, component, column),
+                 value);
+      }
+      store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
+                       node, P::OutputWidth, P::OutputSpinGramVector + pair,
+                       (row == column ? 1.0f : kSqrtTwo) * value);
+    }
+    if (thread < P::SpinGramTensor) {
+      int row, column;
+      decode_spin_tensor_pair(thread, row, column);
+      float value = 0.0f;
+#pragma unroll
+      for (int component = 0; component < 5; ++component) {
+        value =
+            fmaf(spin_tensor_value<Channels, Lmax>(moments, component, row),
+                 spin_tensor_value<Channels, Lmax>(moments, component, column),
+                 value);
+      }
+      store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
+                       node, P::OutputWidth, P::OutputSpinGramTensor + thread,
+                       (row == column ? 1.0f : kSqrtTwo) * value);
+    }
+    // Cross Gram against the unaligned geometric degree-two moments. Both
+    // factors have even spin order, and with a unit direction the on-site row
+    // evaluates to the single-ion anisotropy sum over neighbours.
+    for (int output = thread; output < P::SpinCross; output += P::Threads) {
+      const int probe = output / P::C2;
+      const int channel = output % P::C2;
+      float value = 0.0f;
+#pragma unroll
+      for (int component = 0; component < 5; ++component) {
+        value =
+            fmaf(spin_tensor_value<Channels, Lmax>(moments, component, probe),
+                 moments[P::TensorOffset + component * P::C2 + channel], value);
+      }
+      store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
+                       node, P::OutputWidth, P::OutputSpinCross + output,
+                       value);
+    }
+    for (int channel = thread; channel < P::Cs; channel += P::Threads) {
+      store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
+                       node, P::OutputWidth, P::OutputSpinMagnitude + channel,
+                       moments[P::SpinMagnitude + channel]);
+      store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
+                       node, P::OutputWidth,
+                       P::OutputSpinCoordination + channel,
+                       moments[P::SpinCoordination + channel]);
+    }
+  }
 }
 
 // === Forward ===
@@ -164,7 +459,7 @@ __global__ __launch_bounds__(
         continue;
       }
     }
-    const TableRow row = table_row(args.table, location, args.table_width);
+    const TableRow row = table_row(radial_table(args, center_type, geometry.source_type), location, args.table_width);
     const float coordinate = location.coordinate;
     if constexpr (HasModes) {
       __syncwarp(mask);
@@ -489,284 +784,7 @@ __global__ __launch_bounds__(
 
   }
 
-  // === Step 4. Align and project the wide degrees ===
-  __shared__ float aligned[P::AlignedWidth];
-  if (thread < P::C1) {
-#pragma unroll
-    for (int component = 0; component < 3; ++component) {
-      float value = 0.0f;
-      for (int input = 0; input < P::C1; ++input) {
-        value = fmaf(moments[P::VectorOffset + component * P::C1 + input],
-                     readout_weight<Channels, Lmax>(args.readout_matrices, 0,
-                                                    input, thread),
-                     value);
-      }
-      aligned[component * P::C1 + thread] = value;
-    }
-  }
-  if (thread < P::C2) {
-#pragma unroll
-    for (int component = 0; component < 5; ++component) {
-      float value = 0.0f;
-      for (int input = 0; input < P::C2; ++input) {
-        value = fmaf(moments[P::TensorOffset + component * P::C2 + input],
-                     readout_weight<Channels, Lmax>(args.readout_matrices, 2,
-                                                    input, thread),
-                     value);
-      }
-      aligned[3 * P::C1 + component * P::C2 + thread] = value;
-    }
-  }
-  __syncthreads();
-
-  __shared__ float probes[P::ProbeWidth];
-  if (thread < P::K1) {
-#pragma unroll
-    for (int component = 0; component < 3; ++component) {
-      float value = 0.0f;
-      for (int input = 0; input < P::C1; ++input) {
-        value = fmaf(aligned[component * P::C1 + input],
-                     readout_weight<Channels, Lmax>(args.readout_matrices, 4,
-                                                    input, thread),
-                     value);
-      }
-      probes[component * P::K1 + thread] = value;
-    }
-  }
-  if (thread < P::K2) {
-#pragma unroll
-    for (int component = 0; component < 5; ++component) {
-      float value = 0.0f;
-      for (int input = 0; input < P::C2; ++input) {
-        value = fmaf(aligned[3 * P::C1 + component * P::C2 + input],
-                     readout_weight<Channels, Lmax>(args.readout_matrices, 6,
-                                                    input, thread),
-                     value);
-      }
-      probes[3 * P::K1 + component * P::K2 + thread] = value;
-    }
-  }
-  __syncthreads();
-
-  // === Step 5. Emit the invariant blocks ===
-  for (int channel = thread; channel < Channels; channel += P::Threads) {
-    store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
-                     node, P::OutputWidth, P::OutputScalar + channel,
-                     moments[P::ScalarOffset + channel]);
-    store_descriptor(
-        args.descriptor, args.output_mean, args.output_inv_std, node,
-        P::OutputWidth, P::OutputType + channel,
-        __ldg(args.type_embedding + static_cast<long>(center_type) * Channels +
-              channel));
-  }
-
-  for (int pair = thread; pair < P::Gram1; pair += P::Threads) {
-    int row, column;
-    decode_upper_pair(pair, P::C1, row, column);
-    float value = 0.0f;
-#pragma unroll
-    for (int component = 0; component < 3; ++component) {
-      value = fmaf(aligned[component * P::C1 + row],
-                   aligned[component * P::C1 + column], value);
-    }
-    store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
-                     node, P::OutputWidth, P::OutputGram1 + pair,
-                     (row == column ? 1.0f : kSqrtTwo) * value);
-  }
-  for (int pair = thread; pair < P::Gram2; pair += P::Threads) {
-    int row, column;
-    decode_upper_pair(pair, P::C2, row, column);
-    float value = 0.0f;
-#pragma unroll
-    for (int component = 0; component < 5; ++component) {
-      value = fmaf(aligned[3 * P::C1 + component * P::C2 + row],
-                   aligned[3 * P::C1 + component * P::C2 + column], value);
-    }
-    store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
-                     node, P::OutputWidth, P::OutputGram2 + pair,
-                     (row == column ? 1.0f : kSqrtTwo) * value);
-  }
-  if constexpr (Lmax >= 3) {
-    if (thread < Lmax - 2) {
-      const int offset = P::HighOffset + (thread == 0 ? 0 : P::High3);
-      const int count = 2 * (3 + thread) + 1;
-      float value = 0.0f;
-      for (int component = 0; component < count; ++component) {
-        const float moment = moments[offset + component];
-        value = fmaf(moment, moment, value);
-      }
-      store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
-                       node, P::OutputWidth, P::OutputGram3 + thread, value);
-    }
-  }
-
-  for (int output = thread; output < P::Bis112; output += P::Threads) {
-    const int tensor_index = output % P::K2;
-    int first, second;
-    decode_upper_pair(output / P::K2, P::K1, first, second);
-    float packed[5];
-    float left[3];
-    float right[3];
-#pragma unroll
-    for (int component = 0; component < 5; ++component) {
-      packed[component] = probes[3 * P::K1 + component * P::K2 + tensor_index];
-    }
-#pragma unroll
-    for (int component = 0; component < 3; ++component) {
-      left[component] = probes[component * P::K1 + first];
-      right[component] = probes[component * P::K1 + second];
-    }
-    float product[3];
-    matrix_vector(packed_to_stf(packed), right, product);
-    const float value =
-        -kInvSqrtFive *
-        (left[0] * product[0] + left[1] * product[1] + left[2] * product[2]);
-    store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
-                     node, P::OutputWidth, P::OutputBis112 + output,
-                     (first == second ? 1.0f : kSqrtTwo) * value);
-  }
-
-  if (thread < P::Bis222) {
-    constexpr int entries[4][3] = {{0, 0, 0}, {0, 0, 1}, {0, 1, 1}, {1, 1, 1}};
-    constexpr float scales[4] = {1.0f, kSqrtThree, kSqrtThree, 1.0f};
-    Matrix3 matrices[3];
-#pragma unroll
-    for (int axis = 0; axis < 3; ++axis) {
-      float packed[5];
-#pragma unroll
-      for (int component = 0; component < 5; ++component) {
-        packed[component] =
-            probes[3 * P::K1 + component * P::K2 + entries[thread][axis]];
-      }
-      matrices[axis] = packed_to_stf(packed);
-    }
-    const float value =
-        kBis222Scale *
-        matrix_trace(matrix_product(matrix_product(matrices[0], matrices[1]),
-                                    matrices[2]));
-    store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
-                     node, P::OutputWidth, P::OutputBis222 + thread,
-                     scales[thread] * value);
-  }
-
-  if constexpr (Lmax >= 3) {
-    for (int record = 0; record < args.coupling_count; ++record) {
-      const int* meta = args.coupling_meta + record * 8;
-      const int degree_1 = meta[0];
-      const int degree_2 = meta[1];
-      const int degree_3 = meta[2];
-      const int nonzero_begin = meta[3];
-      const int nonzero_count = meta[4];
-      const int probe_begin = meta[5];
-      const int probe_count = meta[6];
-      const int coordinate = meta[7];
-      for (int output = thread; output < probe_count; output += P::Threads) {
-        const int selection = __ldg(args.coupling_entry + probe_begin + output);
-        const int index_1 = selection & 0xFF;
-        const int index_2 = (selection >> 8) & 0xFF;
-        const int index_3 = (selection >> 16) & 0xFF;
-        float value = 0.0f;
-        for (int term = 0; term < nonzero_count; ++term) {
-          const int components =
-              __ldg(args.coupling_entry + nonzero_begin + term);
-          const float weight =
-              __ldg(args.coupling_value + nonzero_begin + term);
-          const float first = probe_value<Channels, Lmax>(
-              probes, moments, degree_1, components & 0xFF, index_1);
-          const float second = probe_value<Channels, Lmax>(
-              probes, moments, degree_2, (components >> 8) & 0xFF, index_2);
-          const float third = probe_value<Channels, Lmax>(
-              probes, moments, degree_3, (components >> 16) & 0xFF, index_3);
-          value = fmaf(weight * first * second, third, value);
-        }
-        store_descriptor(
-            args.descriptor, args.output_mean, args.output_inv_std, node,
-            P::OutputWidth, coordinate + output,
-            value * __ldg(args.coupling_value + probe_begin + output));
-      }
-    }
-  }
-
-  for (int output = thread; output < P::Quartic; output += P::Threads) {
-    const int vector_index = output % P::K1;
-    const int tensor_index = output / P::K1;
-    float packed[5];
-    float value[3];
-#pragma unroll
-    for (int component = 0; component < 5; ++component) {
-      packed[component] = probes[3 * P::K1 + component * P::K2 + tensor_index];
-    }
-#pragma unroll
-    for (int component = 0; component < 3; ++component) {
-      value[component] = probes[component * P::K1 + vector_index];
-    }
-    float product[3];
-    matrix_vector(packed_to_stf(packed), value, product);
-    store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
-                     node, P::OutputWidth, P::OutputQuartic + output,
-                     product[0] * product[0] + product[1] * product[1] +
-                         product[2] * product[2]);
-  }
-
-  // === Step 6. Emit the spin invariants of even spin order ===
-  if constexpr (HasSpin) {
-    for (int pair = thread; pair < P::SpinGramVector; pair += P::Threads) {
-      int row, column;
-      decode_upper_pair(pair, P::SpinVectorWidth, row, column);
-      float value = 0.0f;
-#pragma unroll
-      for (int component = 0; component < 3; ++component) {
-        value =
-            fmaf(spin_vector_value<Channels, Lmax>(moments, component, row),
-                 spin_vector_value<Channels, Lmax>(moments, component, column),
-                 value);
-      }
-      store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
-                       node, P::OutputWidth, P::OutputSpinGramVector + pair,
-                       (row == column ? 1.0f : kSqrtTwo) * value);
-    }
-    if (thread < P::SpinGramTensor) {
-      int row, column;
-      decode_spin_tensor_pair(thread, row, column);
-      float value = 0.0f;
-#pragma unroll
-      for (int component = 0; component < 5; ++component) {
-        value =
-            fmaf(spin_tensor_value<Channels, Lmax>(moments, component, row),
-                 spin_tensor_value<Channels, Lmax>(moments, component, column),
-                 value);
-      }
-      store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
-                       node, P::OutputWidth, P::OutputSpinGramTensor + thread,
-                       (row == column ? 1.0f : kSqrtTwo) * value);
-    }
-    // Cross Gram against the unaligned geometric degree-two moments. Both
-    // factors have even spin order, and with a unit direction the on-site row
-    // evaluates to the single-ion anisotropy sum over neighbours.
-    for (int output = thread; output < P::SpinCross; output += P::Threads) {
-      const int probe = output / P::C2;
-      const int channel = output % P::C2;
-      float value = 0.0f;
-#pragma unroll
-      for (int component = 0; component < 5; ++component) {
-        value =
-            fmaf(spin_tensor_value<Channels, Lmax>(moments, component, probe),
-                 moments[P::TensorOffset + component * P::C2 + channel], value);
-      }
-      store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
-                       node, P::OutputWidth, P::OutputSpinCross + output,
-                       value);
-    }
-    for (int channel = thread; channel < P::Cs; channel += P::Threads) {
-      store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
-                       node, P::OutputWidth, P::OutputSpinMagnitude + channel,
-                       moments[P::SpinMagnitude + channel]);
-      store_descriptor(args.descriptor, args.output_mean, args.output_inv_std,
-                       node, P::OutputWidth,
-                       P::OutputSpinCoordination + channel,
-                       moments[P::SpinCoordination + channel]);
-    }
-  }
+  readout_state<Channels, Lmax, HasSpin>(args, node, thread, center_type, moments);
 }
 
 // === Node readout backward ===
@@ -1619,7 +1637,7 @@ __global__ __launch_bounds__(
         continue;
       }
     }
-    const TableRow row = table_row(args.table, location, args.table_width);
+    const TableRow row = table_row(radial_table(args, center_type, geometry.source_type), location, args.table_width);
     const float coordinate = location.coordinate;
     const bool clamped = location.clamped;
     if constexpr (HasModes) {
@@ -2018,7 +2036,7 @@ void dual_edge_backward_kernel(Arguments args) {
       }
     }
     const TableLocation loc=locate_table<Canonical>(geo.radius,args.table_stride,args.table_max,args.interval_count);
-    const TableRow row=table_row(args.table,loc,args.table_width);
+    const TableRow row=table_row(radial_table(args, center, geo.source_type),loc,args.table_width);
     if constexpr(HasModes) {
       __syncwarp(mask);
       for(int m=lane;m<nm;m+=W) {

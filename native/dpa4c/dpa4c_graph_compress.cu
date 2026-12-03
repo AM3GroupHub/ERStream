@@ -27,6 +27,8 @@ namespace {
 using ERSTREAM_DPA_IMPL_NAMESPACE::Arguments;
 using ERSTREAM_DPA_IMPL_NAMESPACE::IndexKind;
 using ERSTREAM_DPA_IMPL_NAMESPACE::Profile;
+using ERSTREAM_DPA_IMPL_NAMESPACE::TableLayout;
+using ERSTREAM_DPA_IMPL_NAMESPACE::kTableLayout;
 
 #define DPA4C_CHECK_LAUNCH(name)                                              \
   do {                                                                        \
@@ -286,7 +288,13 @@ Arguments build_arguments(const Payload& payload,
   arguments.node_count = node_count;
   arguments.edge_count = edge_vec.size(0);
   arguments.lmax = static_cast<int>(payload.lmax);
-  arguments.interval_count = static_cast<int>(payload.table.size(0));
+  if constexpr (kTableLayout == TableLayout::FoldedTypePair) {
+    TORCH_CHECK(radial_modes == 0 && payload.table.size(0) % (type_count*type_count) == 0,
+        "pair-table ABI requires composed coefficients and no runtime modes");
+    arguments.interval_count = static_cast<int>(payload.table.size(0)/(type_count*type_count));
+  } else {
+    arguments.interval_count = static_cast<int>(payload.table.size(0));
+  }
   arguments.type_count = type_count;
   arguments.table_width = channels + radial_modes;
   arguments.radial_modes = radial_modes;

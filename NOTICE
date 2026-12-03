@@ -27,7 +27,9 @@ Bundled deepmd-lr
 Bundled native components under LGPL-3.0-or-later
 - native/dpa4c: CUDA sources for the DPA4C-ER operators, derived from the compressed DPA4C CUDA operator of
   DeePMD-kit (https://github.com/deepmodeling/deepmd-kit), Copyright (c) The DeePMD-kit developers,
-  LGPL-3.0-or-later; modified by Xiaoyun Yu and ERStream contributors. Distributed as source only.
+  LGPL-3.0-or-later; modified by Xiaoyun Yu and ERStream contributors. The shared CUDA implementation
+  includes shared/folded type-pair table policies, independent response VJPs and saved-state readout.
+  Distributed as source only.
 
 Dependencies (not redistributed)
 - mace-er (https://github.com/AM3GroupHub/mace-er), LGPL-3.0-or-later. ERStream depends on commit

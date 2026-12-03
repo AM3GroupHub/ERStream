@@ -11,18 +11,38 @@
 
 #pragma once
 
-#include <cuda_runtime.h>
-
-#include <cstdint>
-
+#ifndef ERSTREAM_DPA_NODE_TILE_LIMIT
+#define ERSTREAM_DPA_NODE_TILE_LIMIT 32768
+#endif
+#if ERSTREAM_DPA_NODE_TILE_LIMIT != 32768 && ERSTREAM_DPA_NODE_TILE_LIMIT != 65536
+#error "ERSTREAM_DPA_NODE_TILE_LIMIT must be 32768 or 65536"
+#endif
 #ifndef ERSTREAM_DPA_NAMESPACE
 #error "ERSTREAM_DPA_NAMESPACE must be supplied by the content-addressed builder"
+#endif
+// Layout changes table addressing only; coefficient arithmetic stays unchanged.
+#ifndef ERSTREAM_DPA_TABLE_LAYOUT
+#error "ERSTREAM_DPA_TABLE_LAYOUT must be 0 (shared) or 1 (folded type pairs)"
+#endif
+#if ERSTREAM_DPA_TABLE_LAYOUT != 0 && ERSTREAM_DPA_TABLE_LAYOUT != 1
+#error "invalid ERSTREAM_DPA_TABLE_LAYOUT"
 #endif
 #define ERSTREAM_DPA_CAT_INNER(a, b) a##b
 #define ERSTREAM_DPA_CAT(a, b) ERSTREAM_DPA_CAT_INNER(a, b)
 #define ERSTREAM_DPA_IMPL_NAMESPACE ERSTREAM_DPA_CAT(ERSTREAM_DPA_NAMESPACE, _impl)
+#define ERSTREAM_DPA_STRING_INNER(value) #value
+#define ERSTREAM_DPA_STRING(value) ERSTREAM_DPA_STRING_INNER(value)
+
+#include <cuda_runtime.h>
+
+#include <cstdint>
 
 namespace ERSTREAM_DPA_IMPL_NAMESPACE {
+
+enum class TableLayout { Shared, FoldedTypePair };
+constexpr TableLayout kTableLayout =
+    ERSTREAM_DPA_TABLE_LAYOUT == 0 ? TableLayout::Shared : TableLayout::FoldedTypePair;
+
 
 constexpr int kWarpSize = 32;
 
@@ -36,6 +56,7 @@ enum class IndexKind : int { Bits32 = 0, Bits64 = 1 };
 /// Pointers that a given direction does not read stay null. All tensors are
 /// contiguous and, except for the topology and the coupling layout, fp32.
 struct Arguments {
+  bool tile_virial = false;
   const float* energy_seed = nullptr;
   const double* charge_weights = nullptr;
   float* weighted_gradient = nullptr;
@@ -76,6 +97,7 @@ struct Arguments {
   const void* edge_index = nullptr;
   const void* destination_order = nullptr;
   const float* edge_vec = nullptr;
+  long edge_vector_base = 0;
   const bool* edge_mask = nullptr;
   const long* destination_row_ptr = nullptr;
   const long* atype = nullptr;

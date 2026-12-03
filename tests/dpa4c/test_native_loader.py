@@ -91,3 +91,30 @@ def test_readout_constructor_uses_shared_registry(tmp_path, registry, monkeypatc
     record['library'] = str(copied)
     assert readout.StateReadoutProgram(tmp_path).operation is operation
     assert len(registry) == 1
+
+
+@pytest.mark.parametrize('role', ['candidate', 'readout'])
+def test_layouts_share_sources_and_report_the_compiled_tile_abi(tmp_path, role):
+    tree = tmp_path / 'resources'
+    resources.generate_resources(Path(__file__).resolve().parents[2], tree)
+    plans = [build.native_plan(family, role, 'rtx5090', toolchain(), resources=tree)
+             for family in ('water', 'sto')]
+    assert plans[0]['inputs']['sources'] == plans[1]['inputs']['sources']
+    for index, plan in enumerate(plans):
+        abi = plan['inputs']['abi']
+        assert abi['requires_tile_abi'] and abi['native_tile_limit'] == 32768
+        contract = abi['structural_contract']
+        assert contract['folded_pair_tables'] == bool(index)
+        assert contract['table_layout'] == ('folded_type_pair' if index else 'shared')
+        for command in plan['commands'][:-1]:
+            assert f'-DERSTREAM_DPA_TABLE_LAYOUT={index}' in command
+            assert '-DERSTREAM_DPA_NODE_TILE_LIMIT=32768' in command
+    assert not any((tree / 'native/dpa4c' / family).exists() for family in ('water', 'sto'))
+
+
+@pytest.mark.parametrize('family,role', [('sto', 'candidate'), ('sto', 'readout'), ('water', 'readout')])
+def test_consolidation_preserves_64k_admission_boundary(tmp_path, family, role):
+    # Rejected before reading resources or compiling/loading a library.
+    with pytest.raises(ValueError, match='64K native variant'):
+        build.native_plan(family, role, 'rtx5090', toolchain(), resources=tmp_path,
+                          config=DPA4CConfig(node_tile=65536))
