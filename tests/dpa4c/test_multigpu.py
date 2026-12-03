@@ -48,7 +48,8 @@ def model_fixture():
         fitting_net=dict(neuron=[8, 8], activation_function='silu', precision='float64', seed=42),
         long_range=dict(charge_net=dict(neuron=[8, 8], activation_function='silu', precision='float64', seed=7),
                         reciprocal=dict(alpha=0.4, mesh_dimensions=[8, 8, 8], spline_order=4))))
-    model.eval()
+    # DeePMD defaults to CUDA on GPU hosts; this queue harness is explicitly CPU.
+    model = model.to('cpu').eval()
     for parameter in model.parameters():
         parameter.requires_grad_(False)
     return model
@@ -96,6 +97,26 @@ def runtime(monkeypatch):
 def config(atype, ranks):
     return dict(devices=['cpu'] * ranks, atype=atype, charge_spin=(1., 2.), eps_inf=4., skin=0.4,
                 settings={'compress': False}, rank_timeout_s=60)
+
+
+@pytest.mark.parametrize('cache_index', [0, 1])
+def test_cpu_pme_refuses_cached_vectors_on_another_device(monkeypatch, cache_index):
+    runtime(monkeypatch)
+    from deepmd_lr.lr.term import LongRangeEnergy
+    coord, _, cell = water()
+    coord = torch.tensor(coord, dtype=torch.float64)[None]
+    cell = torch.tensor(cell, dtype=torch.float64)[None]
+    charge = torch.ones(coord.shape[:2], dtype=torch.float64)
+    term = LongRangeEnergy(alpha=0.4, mesh_dimensions=[8, 8, 8], spline_order=4)
+    term.set_k_vectors(cell)
+    # A meta tensor exercises the device guard without needing a GPU or
+    # handing an inaccessible CUDA pointer to a native CPU kernel.
+    term._k_cache = tuple(t.to('meta') if i == cache_index else t
+                          for i, t in enumerate(term._k_cache))
+    with pytest.raises(ValueError, match='cached PME k-vectors.*device'):
+        term(coord, charge, cell)
+    term.set_k_vectors(cell)
+    assert torch.isfinite(term(coord, charge, cell)).all()
 
 
 @pytest.mark.parametrize('ranks', [1, 2, 4])

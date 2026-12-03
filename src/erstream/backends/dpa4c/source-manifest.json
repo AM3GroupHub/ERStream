@@ -18,7 +18,7 @@
       "plugins/dpa4c-er/deepmd_lr/fitting/charge.py": "f72a7bea98cd9ba5be5b2ed067c628526a0963cee4a2dc5e380d0871baf51270",
       "plugins/dpa4c-er/deepmd_lr/loss.py": "9952e9f54a24772ff996117afd464734e03751c30517eac4f1dd136e163a2fee",
       "plugins/dpa4c-er/deepmd_lr/lr/__init__.py": "def633e8ae2ffde5544ca20fe851b2a40b18360add9a735c3c3e4537fd6c2048",
-      "plugins/dpa4c-er/deepmd_lr/lr/term.py": "9167d95192df83fa401568f622a3d9682ed84fff2fdbbc29f38f0c87d9088477",
+      "plugins/dpa4c-er/deepmd_lr/lr/term.py": "a25f92a97dcd419072aa04c97ac59babc4037feba010fd90bb5836bd67640e85",
       "plugins/dpa4c-er/deepmd_lr/model/__init__.py": "3420da619eeb69d5cb45d6adc6c2fc93ed9356307bd81bf15397c63491f6f418",
       "plugins/dpa4c-er/deepmd_lr/model/lr_model.py": "759ba6db7c86251e41367564037da38c6dc36b2fe92948afad8f098c38668a4d",
       "plugins/dpa4c-er/deepmd_lr/neighbors.py": "9160a78deff6715aa45171bdeb5a50c871b9dfd1b8876ad9a62401a84bb59ff4",

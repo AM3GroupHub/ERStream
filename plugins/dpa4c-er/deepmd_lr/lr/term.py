@@ -501,6 +501,16 @@ class LongRangeEnergy(torch.nn.Module):
         # physical interaction. See the module docstring.
         if self.method == "pme":
             cached = self._k_cache
+            # Minimal unsafe call: set_k_vectors(cpu_cell.cuda()), then
+            # forward(cpu_coord, cpu_charge, cpu_cell). Toolkit-Ops 0.4.1/0.5.0
+            # preserve the cached k_squared device; Warp's CPU convolve can
+            # dereference that CUDA pointer. Refuse before entering native code.
+            if cached is not None and any(k.device != positions.device for k in cached):
+                raise ValueError(
+                    "cached PME k-vectors must be on the coordinate device; "
+                    "call set_k_vectors with the cell on that device, or "
+                    "set_k_vectors(None) to generate them per call"
+                )
             energy = pme_reciprocal_space(
                 positions,
                 charges,
