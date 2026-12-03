@@ -4,6 +4,8 @@
 
 - **Bundled licenses.** Preserve upstream deepmd-lr's MIT notice in its `LICENSE` and
   identify ERStream modifications as LGPL-3.0-or-later in NOTICE and package metadata.
+- **DeePMD plugin.** The bundled plugin lives in `plugins/deepmd-lr`; the `dpa4` extra
+  installs the pinned stack for DPA4-ER through its plugin interfaces.
 - **DPA4C CPU replay.** Refuse PME reciprocal caches on a different device before entering
   Toolkit-Ops native kernels, and keep the CPU rank fixture on CPU on GPU hosts.
 

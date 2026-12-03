@@ -62,6 +62,14 @@ For DPA4C-ER, in a separate environment:
 python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/deepmd-lr
 ```
 
+The `dpa4` extra installs the same pinned stack for DPA4-ER through the
+`deepmd_lr` plugin interfaces:
+
+```bash
+python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4]' ./plugins/deepmd-lr
+```
+
+ERStream's public `dpa4c` backend executes charge-only DPA4C-ER models.
 Then follow the [native build instructions](docs/dpa4c-er.md#native-builds) before using optimized DPA4C-ER execution. Only load trusted checkpoints: loading PyTorch checkpoints may execute code.
 
 ## Quick start

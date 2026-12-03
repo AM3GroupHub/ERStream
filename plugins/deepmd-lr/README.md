@@ -40,6 +40,9 @@ ERStream checks the installed plugin against the per-file hashes recorded in
 refuses a plugin whose source differs. See `configs/dpa4c/README.md` for the dependency
 profile.
 
+The `dpa4` extra selects the same dependency stack for DPA4-ER. Replace
+`.[dpa4c]` with `.[dpa4]` in the command above.
+
 ## Tests
 
 In the DPA4C environment, from the ERStream source root:

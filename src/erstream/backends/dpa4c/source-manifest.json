@@ -7,7 +7,7 @@
       "plugins/deepmd-lr/COPYING": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "plugins/deepmd-lr/LICENSE": "8433b77e854fd6e8f05e0da9092988bdbc953da06b42e43225bf35bfe75c3c08",
       "plugins/deepmd-lr/LICENSE.ERStream": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
-      "plugins/deepmd-lr/README.md": "71ed66570cbdbdf89357c316d77061034807cfdc67bfa01e7f6570fcfa7f72f9",
+      "plugins/deepmd-lr/README.md": "a1702f9db130ddada5550c0fa95b5ee84d892b4925ce52019879fa98c227285d",
       "plugins/deepmd-lr/deepmd_lr/__init__.py": "4b259371ad9b0327d255fdc9eb1ee52612e1515a3c799fc30d98d148e4af84dd",
       "plugins/deepmd-lr/deepmd_lr/argcheck.py": "fc582fa7462c8c58189fa2cb2f274248957a1014e68665aa9257b1d3e7739026",
       "plugins/deepmd-lr/deepmd_lr/ase.py": "92a30d5ad3e393c819f9f8f9f6ac736ffc0de9d15362b2bca185c537898c8226",
