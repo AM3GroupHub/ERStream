@@ -24,8 +24,8 @@ def prove_unit_seed(source):
     def assignments(name):
         return [n for n in ast.walk(function) if isinstance(n,ast.Assign) and
             any(isinstance(t,ast.Name) and t.id==name for t in n.targets)]
-    expected={'atom_energy':'term(coord_in, charge, cell_in)',
-        'total':'atom_energy.sum()','grads':'torch.autograd.grad(total, targets)'}
+    expected={'atom_energy':'term(coord_in, charge, cell_in, **moments)',
+        'total':'atom_energy.sum()','grads':'dict(zip(leaves, torch.autograd.grad(total, list(leaves.values())), strict=True))'}
     for name,value in expected.items():
         found=assignments(name)
         if len(found)!=1 or ast.unparse(found[0].value)!=value:

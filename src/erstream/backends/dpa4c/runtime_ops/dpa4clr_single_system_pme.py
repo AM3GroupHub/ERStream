@@ -26,15 +26,27 @@ def lower_source(source):
     # PME itself selects batching only from batch_idx, not cell rank.
     assignments[0].value=ast.Constant(value=None)
     calls=[node for node in ast.walk(function) if isinstance(node,ast.Call)
-        and isinstance(node.func,ast.Name) and node.func.id=='pme_reciprocal_space']
+        and ast.unparse(node.func)=='self._pme']
     if len(calls)!=1:raise ValueError('native PME call changed')
     call=calls[0]
-    if [ast.unparse(arg) for arg in call.args]!=['positions','charges','cell']:
+    if [ast.unparse(arg) for arg in call.args]!=['positions','charges','cell','batch_idx'] or call.keywords:
+        raise ValueError('PME physical inputs changed')
+    return ast.unparse(ast.fix_missing_locations(tree))+'\n'
+
+
+def prove_pme_source(source):
+    tree = ast.parse(source)
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+             and ast.unparse(node.func) == 'pme_reciprocal_space']
+    if len(calls) != 1:
+        raise ValueError('native PME call changed')
+    call = calls[0]
+    if [ast.unparse(arg) for arg in call.args] != ['positions', 'charges', 'cell']:
         raise ValueError('PME physical inputs changed')
     keywords={key.arg:ast.unparse(key.value) for key in call.keywords}
     if keywords.get('batch_idx')!='batch_idx' or keywords.get('energy_reduction')!="'atom'":
         raise ValueError('PME atom-energy convention changed')
-    return ast.unparse(ast.fix_missing_locations(tree))+'\n'
+    return hashlib.sha256(source.encode()).hexdigest()
 
 
 @contextmanager
@@ -47,10 +59,11 @@ def single_system_pme(term,output):
     if 'forward' in term.__dict__ or original.__func__ is not LongRangeEnergy.forward:
         raise ValueError('PME forward is already owned')
     source=textwrap.dedent(inspect.getsource(original));lowered=lower_source(source)
+    pme_sha = prove_pme_source(textwrap.dedent(inspect.getsource(term._pme)))
     path=Path(output)/'single_system_pme.py';path.parent.mkdir(parents=True,exist_ok=True);path.write_text(lowered)
     namespace=dict(original.__func__.__globals__);exec(compile(lowered,str(path),'exec'),namespace)
     compiled=namespace['forward']
-    record=dict(calls=0,batch_id_allocations=0,elided_batch_id_bytes_sum=0,restored=False,
+    record=dict(calls=0,batch_id_allocations=0,elided_batch_id_bytes_sum=0,restored=False,pme_source_sha256=pme_sha,
         programs=[dict(path=str(path.resolve()),source_sha256=hashlib.sha256(source.encode()).hexdigest(),
             lowered_sha256=hashlib.sha256(lowered.encode()).hexdigest())],
         contract='one FP64 periodic system; native unbatched spline/PME; unchanged cell, mesh, energies, gradients and virial')

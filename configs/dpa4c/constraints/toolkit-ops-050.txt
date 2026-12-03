@@ -1,9 +1,9 @@
-# DPA4C-ER reference profile (Toolkit-Ops 0.4.1), Python 3.12; separate from the MACE 0.5.0 environment.
+# DPA4C-ER reference profile (Toolkit-Ops 0.5.0), Python 3.12; use a separate environment for DPA4C dependencies.
 # Direct dependency pins, not a complete transitive lock or a qualification receipt.
 deepmd-kit==3.2.0
 deepmd-lr==0.1.0
 torch==2.11.0
-nvalchemi-toolkit-ops==0.4.1
+nvalchemi-toolkit-ops==0.5.0
 warp-lang==1.17.0
 triton==3.6.0
 ase==3.29.0

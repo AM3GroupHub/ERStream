@@ -1,4 +1,6 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: MIT AND LGPL-3.0-or-later
+# Upstream code: MIT; see LICENSE.
+# ERStream modifications: LGPL-3.0-or-later; see LICENSE.ERStream.
 # Copyright (c) 2026 Xiaoyun Yu and ERStream contributors
 """Plugin registration: the plugin registers, builds, and changes nothing numerically.
 

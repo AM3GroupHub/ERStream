@@ -13,9 +13,9 @@ from pathlib import Path
 import textwrap
 import weakref
 
+from ..compat.toolkit_ops import registry
 
 HEAD_PRIMER_MODULE = 'erstream.backends.dpa4c.runtime_ops.sto_pme_plan'
-HEAD_PRIMER_SHA256 = '8bf1fac16b82f78737ae23d3a57d84bda5926549b256d0f038cdd63e72993392'
 
 
 def primer_error(original):
@@ -46,6 +46,7 @@ def prove_head_primer(original):
     """Require the live installed producer, unchanged code and pinned file."""
     from . import sto_pme_plan as producer
     binding = producer._active_head_primer
+    expected = registry()['head_primer_sha256']
     try:
         path = inspect.getsourcefile(original)
         valid = (binding is not None and original is binding[0]
@@ -53,12 +54,12 @@ def prove_head_primer(original):
                  and original.__module__ == HEAD_PRIMER_MODULE
                  and original.__name__ == 'call' and path is not None
                  and Path(path).resolve() == Path(producer.__file__).resolve()
-                 and hashlib.sha256(Path(path).read_bytes()).hexdigest() == HEAD_PRIMER_SHA256)
+                 and hashlib.sha256(Path(path).read_bytes()).hexdigest() == expected)
     except (AttributeError, TypeError, OSError):
         valid = False
     if not valid:
         raise primer_error(original)
-    return HEAD_PRIMER_SHA256
+    return expected
 
 
 def prove_mask_sources(charge_source,atom_source):

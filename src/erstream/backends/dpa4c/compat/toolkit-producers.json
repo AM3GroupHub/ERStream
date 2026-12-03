@@ -1,58 +1,22 @@
 {
   "schema": "erstream-dpa4c-toolkit-producers-v1",
   "profiles": {
-    "0.4.1": {
-      "version": "0.4.1",
-      "execution_qualified": false,
-      "support": "reference profile; CPU/source supported",
-      "files": {
-        "neighbors/cell_list/kernels.py": "62ec66d4d7ddccc3fa464b2aff65652fbb592aa08e79dcbe0bcbf546178882a9",
-        "neighbors/cell_list/launchers.py": "86766e0e04fe77766edb94dfbdc5299a556d88d879b635ee56f1f2dce523519e",
-        "torch/neighbors/cell_list.py": "2c088b5cf49df5ad00b97a9d8ae9361bca20541ad377081ce05c401d904462f5",
-        "torch/neighbors/neighbor_utils.py": "e40fbd0d448a260ee637df9047614ba34fbe61a40421f0bd87bfc0e21c2a8b97",
-        "neighbors/neighbor_utils.py": "765023eab8bacd1375d688fe86a50ac39e6511ddba62445759ebb757e07a0166",
-        "torch/interactions/electrostatics/pme.py": "2bddc06477c04e3f9664ea683824213c785e86b859bd42b8b6a2444116fdf962",
-        "torch/spline.py": "90248b17361a316ec1553f32d0306d9fd1088c54501212c1ee9c2476534fbae0"
-      },
-      "functions": {
-        "_pme_reciprocal_space_impl": {
-          "source_file": "torch/interactions/electrostatics/pme.py",
-          "ast_sha256": "9fbbab9663d4e904496c3cf032abfb5cc2081dd896564416f02f30e0300baf6e",
-          "decorators": []
-        },
-        "_spread_forward_launch": {
-          "source_file": "torch/spline.py",
-          "ast_sha256": "519fa98b24ca215c34774a66c87fd732e6ed1e166c4c927760314f0ba8b31794",
-          "decorators": []
-        },
-        "_batch_spread_forward_launch": {
-          "source_file": "torch/spline.py",
-          "ast_sha256": "9fce2db061cfcd205e8fe4f6410ed50a5504a23f711e274cb964deee85c2dc7f",
-          "decorators": []
-        },
-        "_gather_with_force_forward_launch": {
-          "source_file": "torch/spline.py",
-          "ast_sha256": "b3d3720121ff01aeec56198600562bfca4c8737280ba87483af18784ac31d99a",
-          "decorators": []
-        },
-        "_batch_gather_with_force_forward_launch": {
-          "source_file": "torch/spline.py",
-          "ast_sha256": "207c22dd598655f31f5872b4b5ae6394993dc7686532487057de59326607a63f",
-          "decorators": []
-        }
-      }
-    },
     "0.5.0": {
       "version": "0.5.0",
       "execution_qualified": false,
-      "support": "declared CPU/source compatibility only; DPA execution explicitly unqualified",
+      "support": "supported execution profile; independent numerical qualification required",
       "files": {
+        "interactions/electrostatics/_factory_common.py": "da4de312997515e10002487e212017f2e6306bd2f37ef480d6268a27d3bafde7",
+        "interactions/electrostatics/pme_factory.py": "574af2e456d6ba2b954f22125a1620c4bf131ccc800ed190373b98481ddb8264",
+        "interactions/electrostatics/pme_kernels.py": "807648167c1f44828e1743ce4bde1ec68572ffc7377d1b2205b857b2cb70dc8a",
+        "math/spline.py": "3da41a9654d496e17552254ade870b41485a4ff11af0796d4aac2a9626be053d",
         "neighbors/cell_list/kernels.py": "22bd9eb9bb344704983eac1996da21abb27db28fca00c6831af78553cc72acdc",
         "neighbors/cell_list/launchers.py": "eff61157a14adaa77d10535a2aa48023f150777c5e7b0a5e336692071ceda027",
+        "neighbors/neighbor_utils.py": "0ff341b288786e648ed118b0fbf1454a3971d06308258e37638e449e1de9ea4d",
+        "torch/_warp_op_helpers.py": "d3a42473f11e6b910226c643799a46cc9dc419b608e36708b11af3cf9eb5d5b0",
+        "torch/interactions/electrostatics/pme.py": "c13ae1759faa108a24029fa1c845da7114e084369d59ee0b1b0fdd21dc6c764c",
         "torch/neighbors/cell_list.py": "345ad5942ea9ca773480883a4db9241e4710773ea18b0282a1de8540ddfa8642",
         "torch/neighbors/neighbor_utils.py": "10c4ad10750d0050bafc5b19e34b4e55adc2c33edeb8104644f7eee19fd59a4c",
-        "neighbors/neighbor_utils.py": "0ff341b288786e648ed118b0fbf1454a3971d06308258e37638e449e1de9ea4d",
-        "torch/interactions/electrostatics/pme.py": "c13ae1759faa108a24029fa1c845da7114e084369d59ee0b1b0fdd21dc6c764c",
         "torch/spline.py": "00807429e2040705a3fdcf9b8f2b843c90960897edb7d4ebea44456c9012d6b1"
       },
       "functions": {
@@ -92,5 +56,6 @@
       }
     }
   },
-  "backend_neighbor_sha256": "02797421fa5485bccad9ae4cb6a82e789a6844d93766ccb755907ccef7c3f18a"
+  "backend_neighbor_sha256": "76e3d157e67c96f61c12618eafa8fadedce46e0256ad6ac4c953e3f696898641",
+  "head_primer_sha256": "ddddb7c79c2bed08ccff3ad408117c0a489ef093554e402c5c01a06c5ba6c632"
 }

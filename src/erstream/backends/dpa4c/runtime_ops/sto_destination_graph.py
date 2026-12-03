@@ -64,25 +64,20 @@ def generate(original, *, config=None):
         "    wp.atomic_add(src_count, j, 1)",
         "    # Source CSR is not consumed by the streaming evaluator.",
     )
-    old = """        self._wp_sorder = wp.from_torch(
-            self.source_order, dtype=wp.int64, requires_grad=False
-        )"""
-    assert source.count(old) == 1
+    old = "        self._wp_sorder = _wp_view(self.source_order, wp.int64)"
+    if source.count(old) != 1:
+        raise ValueError('source-order Warp view producer changed')
     source = source.replace(old, "        self._wp_sorder = None")
-    start = source.index("            torch.cumsum(\n                self._src_count,")
-    end = source.index('        mark("source")', start)
-    source = (
-        source[:start]
-        + """            wp.launch(
+    old = "            self._source_rows()"
+    if source.count(old) != 1:
+        raise ValueError('source-row assembly dispatch changed')
+    source = source.replace(old, """            wp.launch(
                 _clear_guards, dim=2,
                 inputs=[self._wp_src, self._wp_dst, self._wp_eshift,
                         self._wp_evec, self._wp_evec64, int(self.float64_vectors),
                         self._wp_n_real, self.capacity],
                 device=str(self.device),
-            )
-"""
-        + source[end:]
-    )
+            )""")
     marker = "def _round_up("
     start = source.index(marker)
     source = (

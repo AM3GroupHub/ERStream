@@ -1,31 +1,43 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: MIT AND LGPL-3.0-or-later
+# Upstream code: MIT; see LICENSE.
+# ERStream modifications: LGPL-3.0-or-later; see LICENSE.ERStream.
 # Copyright (c) 2026 Xiaoyun Yu and ERStream contributors
 """Evaluate a model partition by partition and assemble the global result.
 
 The short-range half is split across partitions; the long-range half is
-gathered onto one device rather than distributed. That is a measurement, not
-a shortcut: at 6520 atoms the descriptor costs 883 ms and the reciprocal term
-73 ms, so the descriptor is what is worth splitting. Gathering costs about
-104 KB in and 130 KB out.
+gathered onto one device rather than distributed. That is a measurement: at
+6520 atoms the descriptor costs 883 ms and the reciprocal term 73 ms, so the
+descriptor is what is worth splitting, and the gather moves about 104 KB in
+and 130 KB out.
 
 Two things are necessarily global and so happen after the gather:
 
 - **The total-charge projection.** ``sum_i q_i = Q_total`` is a constraint
-  over every atom, so it cannot be applied per partition. Partitions produce
-  *raw* charges; the projection runs once on the assembled vector.
-- **The reciprocal sum itself**, which is a structure factor over every atom.
-  This is exactly what does not survive spatial decomposition -- splitting it
-  across ranks in a LAMMPS domain decomposition gave 2.0% error at 2 ranks
+  over every atom. Partitions produce *raw* charges and, for a model with a
+  short-contact term, each owned atom's envelope; the projection runs once on
+  the assembled vectors, the envelope as its weight.
+- **The reciprocal sum itself**, a structure factor over every atom. Split
+  across ranks in a LAMMPS domain decomposition it gave 2.0% error at 2 ranks
   and 36.5% at 8.
+
+One call runs in phases: :func:`_launch` queues every partition's forward
+with no host read, :func:`_gather` sums the owned atoms onto the first device,
+:func:`_long_range_global` projects the charges and evaluates the sum there,
+:func:`_born_charges_partitioned` (on request) and
+:func:`_charge_response_force` take the backward passes per partition, and
+:func:`_assembled` adds the terms up.
 
 Devices are handled DistMLIP-style: one process, tensors moved with ``.to()``,
 no ``torch.distributed``. Passing the same device several times
-(``["cuda:0"] * 4``) is a supported configuration and is how the partitioning
-logic is tested on a single-GPU machine.
+(``["cuda:0"] * 4``) is supported and is how the partitioning is tested on a
+single-GPU machine.
 """
 
 import contextlib
 import copy
+from dataclasses import (
+    dataclass,
+)
 from typing import (
     Any,
     NamedTuple,
@@ -33,22 +45,32 @@ from typing import (
 
 import numpy as np
 import torch
+from deepmd.kernels.utils import (
+    cuda_infer_level,
+)
 
 from deepmd_lr.born import (
+    dipole_born_response,
     edge_born_response,
     screening_factor,
 )
+from deepmd_lr.cell import pbc_flags
 from deepmd_lr.fitting.charge import (
     charge_mask,
     check_charge_filter,
     filter_charges,
     project_to_total_charge,
+    projection_shift,
     resolve_charge_spin,
 )
 from deepmd_lr.model.lr_model import (
     _is_compressed,
     _run_backbone,
     _symmetric_strain,
+    gate_margin,
+    message_blocks,
+    receptive_hops,
+    require_one_hop,
 )
 from deepmd_lr.nvalchemi.born_csr import (
     edge_born_response_csr,
@@ -59,6 +81,9 @@ from deepmd_lr.nvalchemi.nlist import (
 from deepmd_lr.nvalchemi.partition import (
     Partition,
     partition_system,
+)
+from deepmd_lr.zbl import (
+    add_envelope_gradient,
 )
 
 __all__ = [
@@ -80,6 +105,58 @@ class _Launched(NamedTuple):
     eps: torch.Tensor | None
     graph: Any
     cap: torch.Tensor | None
+    #: The owned atoms' short-contact envelope; None for a model without a
+    #: ``zbl`` term.
+    envelope: torch.Tensor | None = None
+    #: The short contacts of this partition's graph, when its lower found
+    #: them in one kernel pass: ``envelope`` is then a plain value and its
+    #: derivative comes from this list. None when the envelope is attached
+    #: to the graph like ``raw``.
+    contacts: Any = None
+    #: The owned atoms' dipoles ``(n_owned, 3)`` and quadrupoles ``(n_owned,
+    #: 3, 3)`` from a multipole head, attached like ``raw`` and zero on
+    #: excluded types; the envelope weighs them after the gather.
+    dipole: torch.Tensor | None = None
+    quadrupole: torch.Tensor | None = None
+
+
+@dataclass
+class _Run:
+    """One call of :func:`evaluate_partitioned`: the partitions on their
+    devices and replicas, the coordinates on every device, and the sums on the
+    first device, ``home``, where everything is assembled."""
+
+    parts: list[Partition]
+    devices: list[Any]
+    replicas: dict
+    atype: Any
+    rcut: float
+    dtype: torch.dtype
+    home: torch.device
+    long_range: bool
+    compute_virial: bool
+    coord: torch.Tensor  # (N, 3) on `home`
+    coord_on: dict  # one copy per distinct device
+    force: torch.Tensor
+    atom_energy: torch.Tensor
+    raw_charge: torch.Tensor | None
+    virial: torch.Tensor | None
+    #: The short-contact envelope of every atom, gathered beside the raw
+    #: charges; None for a model without one (``zbl`` or a charge shield).
+    envelope: torch.Tensor | None = None
+    #: How many neighbour shells an atom's output reaches (1 for DPA4C).
+    hops: int = 1
+    #: One backward per partition for the short-range and the charge-response
+    #: force together (:func:`_merges_backward`).
+    merged: bool = False
+    #: Every atom's dipole ``(N, 3)`` and quadrupole ``(N, 3, 3)``, gathered
+    #: beside the raw charges; None without a multipole head.
+    dipole: torch.Tensor | None = None
+    quadrupole: torch.Tensor | None = None
+
+    @property
+    def n_atoms(self) -> int:
+        return self.coord.shape[0]
 
 
 def _condition_on(model, charge_spin, device, dtype) -> torch.Tensor | None:
@@ -117,10 +194,10 @@ def _current_device(device) -> contextlib.AbstractContextManager:
     measured on two H200s, a compressed model whose every buffer sits on
     ``cuda:1`` returns forces wrong by 5 eV/A when ``cuda:0`` is current, and
     the right ones (1e-5 of the uncompressed reference) once ``cuda:1`` is
-    current -- the uncompressed path is indifferent. The operator evidently
+    current; the uncompressed path is indifferent. The operator evidently
     binds something (a stream, a workspace) to the current device rather than
-    to its arguments' device. So every per-partition block runs with its own
-    device current. Cheap: it is a thread-local switch, not a synchronisation.
+    to its arguments' device. The switch is thread-local, not a
+    synchronisation.
     """
     device = torch.device(device)
     if device.type != "cuda":
@@ -131,15 +208,11 @@ def _current_device(device) -> contextlib.AbstractContextManager:
 def device_replicas(model, devices) -> dict:
     """One model per distinct device.
 
-    Moving only the *tensors* to each device is not enough: the weights have to
-    be there too, or a partition on ``cuda:1`` meets parameters still on
-    ``cuda:0``. Single-GPU testing hides this, because every "device" is the
-    same one.
-
-    The model that is already on the target device is used as-is rather than
-    copied, so the common single-device case allocates nothing extra. Replicas
-    are read-only here -- this is inference -- so there is no gradient to
-    reduce across them.
+    The weights have to be on each device, not just the tensors, or a
+    partition on ``cuda:1`` meets parameters still on ``cuda:0`` (single-GPU
+    testing hides this). The model already on the target device is used as is,
+    so the single-device case allocates nothing extra. Replicas are read-only
+    -- this is inference -- so there is no gradient to reduce across them.
     """
     home = next(model.parameters()).device
     replicas = {}
@@ -162,24 +235,46 @@ def _usable_capture(captured) -> bool:
     return bool(captured) and captured["edge_vec"].requires_grad
 
 
+def _owned(values, n_owned: int):
+    return None if values is None else values[:n_owned]
+
+
+def _on_nodes(owned_values: torch.Tensor, part: Partition) -> torch.Tensor:
+    """Per-owned-atom values on the partition's node axis, zero on ghosts."""
+    out = torch.zeros(
+        part.n_node, dtype=owned_values.dtype, device=owned_values.device
+    )
+    out[: part.n_owned] = owned_values.detach()
+    return out
+
+
 def charges_from_capture(model, captured, node_type, n_owned: int):
-    """Raw charges from already-computed descriptor features."""
-    raw = model.charge_fitting.call_graph(
-        captured["features"], node_type, gr=captured["rot_mat"]
-    )["charge"]
-    return raw.reshape(-1)[:n_owned]
+    """Raw charges from already-computed descriptor features, and the
+    short-contact envelope on the graph they were computed on (None without
+    a ``zbl`` term): ``(raw, envelope, contacts)`` for the owned atoms.
+
+    When the graph lower found the short contacts itself, the envelope is
+    theirs, a plain value, and ``contacts`` carries its derivative; otherwise
+    it is computed here, attached to the graph, and ``contacts`` is None."""
+    raw = model.raw_charges(captured["features"], captured["rot_mat"], node_type)
+    contacts = captured.get("contacts")
+    if contacts is not None:
+        return raw[:n_owned], contacts.envelope[:n_owned], contacts
+    envelope = model.charge_envelope(
+        node_type, captured["edge_index"], captured["edge_vec"], captured["edge_mask"]
+    )
+    return raw[:n_owned], _owned(envelope, n_owned), None
 
 
 def partition_charges(model, graph, node_type, n_owned: int, charge_spin=None):
-    """Raw (unprojected) charges for one partition's owned atoms.
+    """Raw (unprojected) charges for one partition's owned atoms, and their
+    short-contact envelope (None without a ``zbl`` term): ``(raw, envelope)``.
 
     Runs the shared descriptor and the charge head on the subgraph, mirroring
     ``LongRangeEnergyModel._predict_charges``. Only owned entries are kept:
     a ghost's neighbour shell is incomplete here, and its charge is produced
-    correctly by whichever partition owns it.
-
-    The projection is deliberately NOT applied -- it is a global constraint,
-    handled once the partitions are assembled.
+    correctly by whichever partition owns it. The projection is not applied:
+    it is a global constraint, handled once the partitions are assembled.
     """
     if _is_compressed(model):
         # Compressed inference is defined only on the captured route: this
@@ -191,8 +286,11 @@ def partition_charges(model, graph, node_type, n_owned: int, charge_spin=None):
             "DP_CUDA_INFER (it must be exactly 1)."
         )
     features, rot_mat = _run_backbone(model, graph, node_type, charge_spin)
-    raw = model.charge_fitting.call_graph(features, node_type, gr=rot_mat)["charge"]
-    return raw.reshape(-1)[:n_owned]
+    raw = model.raw_charges(features, rot_mat, node_type)
+    envelope = model.charge_envelope(
+        node_type, graph.edge_index, graph.edge_vec, graph.edge_mask
+    )
+    return raw[:n_owned], _owned(envelope, n_owned)
 
 
 def partition_graph(
@@ -206,45 +304,40 @@ def partition_graph(
     strain: torch.Tensor | None = None,
     with_csr: bool = False,
 ):
-    """Build one partition's neighbour graph: every edge into an owned atom.
+    """Build one partition's neighbour graph: every edge into an owned atom,
+    and for a descriptor that passes messages into the ghosts it reads
+    (``Partition.n_centre``).
 
-    The search is :class:`~deepmd_lr.nvalchemi.nlist.GpuNeighborList`, cached
-    on the partition and run at every call: nvalchemiops' cell list over the
-    node set with only the owned atoms as centres, compacted on the device
-    into DeePMD-kit's graph with no host synchronisation. Searching only from
-    owned atoms is what makes the assembled sum exact -- each edge survives in
-    exactly one partition, the one owning its destination -- without an
-    ownership mask. The whole system on one device
-    (:func:`~deepmd_lr.nvalchemi.partition.whole_system`) is searched in the
-    real cell with the real periodicity, the images carried as integer shifts;
-    a partition's node set (owned atoms plus explicit ghost images) is searched
-    non-periodically.
+    The search is a :class:`~deepmd_lr.nvalchemi.nlist.GpuNeighborList`,
+    cached on the partition and run at every call, with only the owned atoms
+    as centres and the result compacted on the device with no host
+    synchronisation. Searching only from owned atoms is what makes the
+    assembled sum exact -- each edge survives in exactly one partition, the
+    one owning its destination -- without an ownership mask. The whole system
+    on one device (:func:`~deepmd_lr.nvalchemi.partition.whole_system`) is
+    searched in the real cell with the real periodicity, the images carried as
+    integer shifts; a partition's node set (owned atoms plus explicit ghost
+    images) is searched non-periodically.
 
-    With ``requires_grad``, the node coordinates are tracked and returned so a
-    later backward can reach them: the charge-response term differentiates
-    through this graph's ``edge_vec`` instead of rebuilding it. With ``strain``
-    (a ``(3, 3)`` matrix, typically ``I + sym(eps)``) the finished vectors are
-    deformed by it, which is all the virial needs: an edge vector is
-    ``x_j + S H - x_i``, every term of which deforms alike, so the strain
-    reaches ``edge_vec`` without a cell-differentiable search.
+    With ``requires_grad`` the node coordinates are tracked, so the
+    charge-response backward differentiates through this graph's ``edge_vec``
+    instead of rebuilding it. With ``strain`` (a ``(3, 3)`` matrix, typically
+    ``I + sym(eps)``) the finished vectors are deformed by it, which is all
+    the virial needs: an edge vector is ``x_j + S H - x_i``, every term of
+    which deforms alike, so no cell-differentiable search is required.
 
-    Returns ``(graph, node_type_flat, node_coord)``. ``node_coord`` is the
+    ``coord`` may be a device tensor or a numpy array; either way the node set
+    is gathered on ``device`` with :meth:`Partition.views`. ``with_csr`` asks
+    for the destination and source CSR views the compressed kernel needs; a
+    compressed model then takes the kernel's float32 vectors over the list's
+    fixed-capacity buffers (its kernels walk the CSR rows and never see the
+    tail), unless the charge response needs ``edge_vec`` differentiable. An
+    uncompressed model gets vectors in its own precision on a compact edge
+    axis, since its array-API descriptor processes every edge it is handed.
+
+    Returns ``(graph, node_type_flat, node_coord)``; ``node_coord`` is the
     unstrained leaf, so a backward reaches both it and the strain.
-
-    ``coord`` may be a device tensor or a numpy array; either way the node
-    set is gathered on ``device`` with :meth:`Partition.views`, never
-    concatenated on the host. ``with_csr`` asks for the destination and source
-    CSR views the compressed kernel needs; a compressed model then takes the
-    kernel's float32 vectors over the list's fixed-capacity buffers (its
-    kernels walk the CSR rows and never see the tail), unless the charge
-    response needs ``edge_vec`` differentiable. An uncompressed model gets
-    vectors in its own precision on a compact edge axis, since its array-API
-    descriptor processes every edge it is handed.
     """
-    # One gather, on the device: owned nodes plus ghosts shifted into place,
-    # taken from the global coordinate tensor with this partition's cached
-    # index tensors. A numpy argument is uploaded once, here, so there is no
-    # second implementation that assembles nodes on the host.
     coord_t = (
         coord
         if isinstance(coord, torch.Tensor)
@@ -253,7 +346,7 @@ def partition_graph(
     v = part.views(device, dtype)
     c = coord_t.detach().to(device=device, dtype=dtype)
     if part.is_whole_system:
-        # The nodes ARE the atoms, in order: no gather, no shift.
+        # The nodes are the atoms, in order: no gather, no shift.
         nodes = c
     else:
         nodes = torch.cat(
@@ -264,18 +357,21 @@ def partition_graph(
 
     nlist = part.neighbor_list_on(device)
     if nlist is None:
-        # Float64 vectors from the kernel when they will be differentiated
-        # (the charge response) or the model runs uncompressed; the
-        # compressed short-range model takes the float32 ones.
+        # Float64 vectors when they will be differentiated (the charge
+        # response) or the model runs uncompressed; the compressed
+        # short-range model takes the float32 ones.
         keep64 = requires_grad or not with_csr
         if part.is_whole_system:
-            # The real cell and periodicity; `v["cell"]` is the tensor
-            # `Partition.set_cell` keeps current, read at every search.
+            # `v["cell"]` is the tensor `Partition.set_cell` keeps current. A
+            # system with no periodic axis has no cell to search: the list
+            # boxes the atoms itself (their bounding box plus a margin, fixed
+            # at the first search; an atom that later leaves it is clamped
+            # into an edge cell, which keeps the search complete).
             nlist = GpuNeighborList(
                 part.n_node,
                 rcut,
                 device,
-                cell=v["cell"],
+                cell=v["cell"] if any(part.periodic) else None,
                 pbc=part.periodic,
                 float64_vectors=keep64,
             )
@@ -286,7 +382,7 @@ def partition_graph(
                 device,
                 cell=None,
                 targets=torch.arange(
-                    part.n_owned, dtype=torch.int32, device=torch.device(device)
+                    part.n_search, dtype=torch.int32, device=torch.device(device)
                 ),
                 float64_vectors=keep64,
             )
@@ -298,8 +394,8 @@ def partition_graph(
         graph = nlist.graph(node_coord, strain, dtype=torch.float32)
     else:
         graph = nlist.graph(node_coord, strain, dtype=dtype, compact=True)
-        # Without the CSR views the uncompressed path assembles forces the way
-        # it always has (the array-API scatter).
+        # Without the CSR views the uncompressed path assembles forces with
+        # the array-API scatter.
         graph.destination_order = graph.source_order = None
         graph.destination_row_ptr = graph.source_row_ptr = None
         graph.destination_sorted = False
@@ -310,10 +406,9 @@ def check_long_range_boundary(model: Any, pbc, term: Any = None) -> None:
     """Refuse a long-range term whose boundary is not the system's.
 
     ``term`` is the one about to be evaluated, by default the model's own.
-    The check :class:`~deepmd_lr.ase.LongRangeCalculator` makes. Without it the
-    term simply runs: an ``isolated`` term on a periodic cell sums no images,
-    and a slab term corrects a cell that is periodic along z. On the 192-atom
-    water box that was 1.1 eV and 0.03 eV off, with nothing raised.
+    Unchecked, the term simply runs: an ``isolated`` term on a periodic cell
+    sums no images, and a slab term corrects a cell that is periodic along z.
+    On the 192-atom water box that was 1.1 eV and 0.03 eV off.
     """
     if not getattr(model, "has_long_range", False):
         return
@@ -322,25 +417,15 @@ def check_long_range_boundary(model: Any, pbc, term: Any = None) -> None:
     expected = (
         tuple(bool(p) for p in term.pbc) if term.needs_cell else (False, False, False)
     )
-    have = tuple(bool(p) for p in np.broadcast_to(np.asarray(pbc, dtype=bool), (3,)))
+    have = pbc_flags(pbc)
     if have != expected:
         method = getattr(term, "method", getattr(term, "METHOD", "?"))
         raise ValueError(
             f"the long-range term ('{method}', pbc {list(expected)}) does not "
             f"match the system's pbc {list(have)}. DistributedEvaluator builds "
-            "the term a bulk cell or a slab needs; evaluate_partitioned takes "
-            "one as long_range_energy=model.long_range_energy_for(cell, pbc). "
-            "An `isolated` term, and molecules and clusters, belong to the ASE "
-            "calculator, deepmd_lr.ase.LongRangeCalculator"
+            "the term the system needs; evaluate_partitioned takes one as "
+            "long_range_energy=model.long_range_energy_for(cell, pbc)."
         )
-
-
-#: Born tensors differentiate the raw charges (``deepmd_lr.born``); the filter
-#: would need its own chain through them, which does not exist yet.
-_FILTER_WITH_BORN = (
-    "charge_filter cannot be combined with Born charges (compute_born or an "
-    "efield) yet: the Born tensor is built from the unfiltered charges"
-)
 
 
 def evaluate_partitioned(
@@ -363,16 +448,16 @@ def evaluate_partitioned(
     atype_device: torch.Tensor | None = None,
     execution: str = "reference",
     assembly_precision: str = "float64",
+    merge_backward: bool = False,
 ) -> dict[str, Any]:
     """Run ``model`` over spatial partitions and assemble the global result.
 
-    Everything is assembled on the gather device and **returned there**:
-    per-partition forces, energies and charges are moved device-to-device and
-    scatter-added with ``index_add_`` -- the ghost-force reverse communication
-    of a domain-decomposed code, done as a device primitive rather than a
-    serial host loop. There is no host-side assembly path; a caller that wants
-    numpy arrays converts explicitly with :func:`to_numpy`, which makes the
-    download a visible line rather than a hidden default.
+    Everything is assembled on the gather device (the first of ``devices``)
+    and **returned there**: per-partition forces, energies and charges are
+    moved device-to-device and scatter-added with ``index_add_`` -- the
+    ghost-force reverse communication of a domain-decomposed code, done as a
+    device primitive. A caller that wants numpy arrays converts explicitly
+    with :func:`to_numpy`, which makes the download a visible line.
 
     Parameters
     ----------
@@ -402,6 +487,14 @@ def evaluate_partitioned(
         ``atype`` already on the gather device, for the long-range term. A
         caller that evaluates every step keeps one copy rather than paying a
         pageable upload per call; ``cell`` may likewise be a device tensor.
+    merge_backward
+        Take the short-range and the charge-response force in one backward
+        pass per partition where the model allows it
+        (:func:`_merges_backward`): the same total force and virial for one
+        descriptor backward fewer. The two are then not told apart:
+        ``force_charge_response`` and ``virial_charge_response`` are absent
+        from the result, and ``force`` and ``virial`` are the totals.
+
     Returns
     -------
     dict
@@ -412,16 +505,142 @@ def evaluate_partitioned(
         -- the last is what :func:`_charge_response_force` backpropagates
         through each partition's charge head.
     """
-    check_long_range_boundary(model, pbc, long_range_energy)
     if execution not in ("reference", "joint"):
         raise ValueError("execution must be reference or joint")
     if assembly_precision not in ("float32", "float64"):
         raise ValueError("assembly_precision must be float32 or float64")
     if execution != "joint" and assembly_precision != "float64":
         raise ValueError("float32 assembly requires joint execution")
+    charge_filter = _validated(
+        model, pbc, long_range_energy, charge_filter, compute_born
+    )
+    run = _prepared(
+        model,
+        coord,
+        atype,
+        cell,
+        n_partitions,
+        devices,
+        pbc,
+        dtype,
+        partitions,
+        replicas,
+        compute_virial,
+        merge_backward and not compute_born,
+    )
+    if execution == "joint":
+        from deepmd_lr.nvalchemi.joint import evaluate_joint
+
+        return evaluate_joint(
+            model, run.coord, atype, cell, run.parts, run.devices, run.replicas,
+            compute_virial=compute_virial, compute_born=compute_born,
+            charge_spin=charge_spin, eps_inf=eps_inf,
+            long_range_energy=long_range_energy, charge_filter=charge_filter,
+            atype_device=atype_device, assembly_precision=assembly_precision,
+        )
+    launched = _launch(run, charge_spin)
+    _gather(run, launched)
+
+    energy = run.atom_energy.sum()
+    result = {"energy": energy, "force": run.force, "atom_energy": run.atom_energy}
+    if compute_virial:
+        result["virial"] = run.virial.clone()
+        result["virial_short_range"] = run.virial.clone()
+    if not run.long_range:
+        return result
+
+    result["energy_short_range"] = energy
+    result.update(
+        _long_range_global(
+            run.replicas[run.home],
+            run.coord,
+            cell,
+            run.raw_charge,
+            run.home,
+            dtype,
+            compute_virial=compute_virial,
+            atype=atype if atype_device is None else atype_device,
+            charge_spin=charge_spin,
+            term=long_range_energy,
+            charge_filter=charge_filter,
+            envelope=run.envelope,
+            dipole=run.dipole,
+            quadrupole=run.quadrupole,
+        )
+    )
+    born_grads = None
+    if compute_born:
+        # Before the charge-response force, which backpropagates through the
+        # same raw charges without retaining the graph.
+        result["born_charge"], born_grads = _born_charges_partitioned(
+            run, launched, result["charge"], eps_inf, result["charge_shift"]
+        )
+    response = _charge_response_force(
+        run,
+        launched,
+        result["dE_dq"],
+        born_grads,
+        result.get("dE_dw"),
+        (result.get("dE_dmu"), result.get("dE_dQ")),
+    )
+    return _assembled(result, response, compute_virial, eps_inf, run.merged)
+
+
+def _validated(model, pbc, long_range_energy, charge_filter, compute_born):
+    """The checked charge filter; a term whose boundary is not the system's,
+    and a filter with Born charges, are refused."""
+    check_long_range_boundary(model, pbc, long_range_energy)
     charge_filter = check_charge_filter(charge_filter)
     if charge_filter is not None and compute_born:
-        raise NotImplementedError(_FILTER_WITH_BORN)
+        # The Born tensor differentiates the raw charges; the filter would
+        # need its own chain through them.
+        raise NotImplementedError(
+            "charge_filter cannot be combined with Born charges (compute_born or "
+            "an efield) yet: the Born tensor is built from the unfiltered charges"
+        )
+    return charge_filter
+
+
+def _halo_hops(model) -> int:
+    """How many cutoffs deep a partition's halo has to be for ``model``;
+    refused for a DPA4 of more than one interaction block.
+
+    The halo is one cutoff per neighbour shell the descriptor reaches, and a
+    partition holds every atom inside it: at three blocks and a 6 A cutoff
+    that is 24 A on each face. Partitions are therefore offered for one block
+    only (two cutoffs with the environment seed, one without); a deeper model
+    runs on one device, which has no halo.
+    """
+    hops = receptive_hops(model)
+    if hops is None:
+        require_one_hop(model, "A partition with a halo of ghost atoms")
+    blocks = message_blocks(model)
+    if blocks > 1:
+        raise NotImplementedError(
+            f"this DPA4 has n_blocks = {blocks}: several devices (partitions "
+            "with a halo) are supported for n_blocks = 1 only, since the halo "
+            f"would be {hops} cutoffs deep on every face. Run it on one "
+            "device, which needs no halo."
+        )
+    return hops
+
+
+def _prepared(
+    model,
+    coord,
+    atype,
+    cell,
+    n_partitions: int,
+    devices,
+    pbc,
+    dtype,
+    partitions,
+    replicas,
+    compute_virial: bool,
+    merge_backward: bool = False,
+) -> _Run:
+    """The partitions (those given, or a decomposition of ``coord``) on their
+    devices and replicas, the coordinates on every device, the zeroed sums."""
     rcut = float(model.get_rcut())
     coord_np = (
         None if isinstance(coord, torch.Tensor) else np.asarray(coord, dtype=np.float64)
@@ -429,7 +648,21 @@ def evaluate_partitioned(
     parts = partitions
     if parts is None:
         host = coord.detach().cpu().numpy() if coord_np is None else coord_np
-        parts = partition_system(host, cell, rcut, n_partitions, pbc)
+        parts = partition_system(
+            host,
+            cell,
+            rcut,
+            n_partitions,
+            pbc,
+            hops=_halo_hops(model),
+            margin=gate_margin(model),
+        )
+    elif any(len(part.ghost) for part in parts):
+        _halo_hops(model)
+        if any(len(part.ghost) and part.n_centre is None for part in parts):
+            # Partitions built with a halo of one cutoff and edges into owned
+            # atoms only: wrong, without an error, for a deeper descriptor.
+            require_one_hop(model, "A partition with a halo of one cutoff")
     if devices is None:
         devices = [next(model.parameters()).device] * len(parts)
     if len(devices) != len(parts):
@@ -437,12 +670,10 @@ def evaluate_partitioned(
             f"{len(devices)} devices for {len(parts)} partitions; pass one "
             "device per partition (repeats are allowed)"
         )
-
     if replicas is None:
         replicas = device_replicas(model, devices)
     long_range = getattr(model, "has_long_range", False)
-    # Results are assembled, and the long-range term evaluated, on the first
-    # device.
+
     home = torch.device(devices[0])
     coord_t = (
         coord.detach().to(device=home, dtype=dtype)
@@ -450,92 +681,137 @@ def evaluate_partitioned(
         else torch.as_tensor(coord_np, dtype=dtype, device=home)
     )
     n_atoms = coord_t.shape[0]
-    if execution == "joint":
-        from deepmd_lr.nvalchemi.joint import evaluate_joint
-
-        return evaluate_joint(
-            model,
-            coord_t,
-            atype,
-            cell,
-            parts,
-            devices,
-            replicas,
-            compute_virial=compute_virial,
-            compute_born=compute_born,
-            charge_spin=charge_spin,
-            eps_inf=eps_inf,
-            long_range_energy=long_range_energy,
-            charge_filter=charge_filter,
-            atype_device=atype_device,
-            assembly_precision=assembly_precision,
-        )
     force = torch.zeros((n_atoms, 3), dtype=dtype, device=home)
     atom_energy = torch.zeros(n_atoms, dtype=dtype, device=home)
     raw_charge = torch.zeros(n_atoms, dtype=dtype, device=home) if long_range else None
+    envelope = (
+        torch.ones(n_atoms, dtype=dtype, device=home)
+        if long_range and getattr(model, "has_charge_envelope", False)
+        else None
+    )
     virial = torch.zeros((3, 3), dtype=dtype, device=home) if compute_virial else None
-
-    # ---- launch phase -------------------------------------------------------
-    # Queue every partition's work WITHOUT touching the host. A `.cpu()` here
-    # would synchronise, and the partition on the next device could not start
-    # until this one finished. Kernel launches are asynchronous and each device
-    # has its own stream, so a device keeps computing while the host moves on
-    # to the next partition -- except inside the neighbour search, whose
-    # blocking host reads wait for their own device. The loop is deliberately
-    # single-threaded; `docs/partitioned-md.md` records why threads were tried
-    # and removed.
     # One copy of the coordinates per device, not per partition: every
-    # partition on a device reads the same full array and gathers its own rows
-    # out of it, so four partitions sharing a GPU would otherwise upload the
-    # same thing four times. Done here rather than lazily in the loop because
-    # a cross-device copy runs on the SOURCE device's stream, behind whatever
-    # is already queued there, and keeping all of them ahead of the forwards
-    # is what stops one device's backlog from delaying another's first copy.
+    # partition on a device gathers its rows out of the same array. All of
+    # them are queued before any forward because a cross-device copy runs on
+    # the SOURCE device's stream, behind whatever is already queued there.
     coord_on = {}
     for device in devices:
         dev = torch.device(device)
         if dev not in coord_on:
             with _current_device(dev):
                 coord_on[dev] = coord_t.to(device=dev, dtype=dtype)
+    return _Run(
+        parts=parts,
+        devices=devices,
+        replicas=replicas,
+        atype=atype,
+        rcut=rcut,
+        dtype=dtype,
+        home=home,
+        long_range=long_range,
+        compute_virial=compute_virial,
+        coord=coord_t,
+        coord_on=coord_on,
+        force=force,
+        atom_energy=atom_energy,
+        raw_charge=raw_charge,
+        virial=virial,
+        envelope=envelope,
+        hops=receptive_hops(model) or 1,
+        merged=merge_backward and _merges_backward(model),
+        dipole=_moment_buffer(model, 1, n_atoms, (3,), dtype, home),
+        quadrupole=_moment_buffer(model, 2, n_atoms, (3, 3), dtype, home),
+    )
 
-    def launch_one(part, device) -> _Launched:
-        """One partition's forward, on its own device.
 
-        A function rather than a loop body so that each partition's captured
-        features are released when it returns, before the next one runs.
-        """
-        with _current_device(device):
-            local = replicas[torch.device(device)]
-            condition = _condition_on(local, charge_spin, device, dtype)
-            # One strain leaf per partition. They cannot be shared -- a leaf
-            # lives on one device -- but the virial is a sum of contributions,
-            # so per-device leaves and summed gradients are equivalent.
-            eps = strain = None
-            if compute_virial:
-                eps, strain = _symmetric_strain(dtype, device)
-            # `requires_grad` only when the charge-response backward will need it.
-            # The compressed kernel needs the destination CSR views.
-            graph, node_type, node_coord = partition_graph(
-                part,
-                coord_on[torch.device(device)],
-                atype,
-                rcut,
-                device,
-                dtype,
-                requires_grad=long_range,
-                strain=strain,
-                with_csr=_is_compressed(local),
-            )
-            n_node, n_local = part.counts_on(device)
-            # The model's own capture context: it records the backbone output the
-            # charge head reuses, and it is what permits the graph lower -- any
-            # caller outside one would be reporting the short-range energy alone.
-            capture = (
-                local._capturing_backbone()
-                if long_range
-                else contextlib.nullcontext({})
-            )
-            with capture as captured:
+def _moment_buffer(model, degree: int, n_atoms: int, shape, dtype, device):
+    """The zeroed sum of every atom's moment of ``degree``, or None for a
+    model whose multipole head stops below it."""
+    head = getattr(model, "multipole_fitting", None)
+    if head is None or head.lmax < degree:
+        return None
+    return torch.zeros((n_atoms, *shape), dtype=dtype, device=device)
+
+
+def _merges_backward(model) -> bool:
+    """Whether one backward can serve both forces of ``model``.
+
+    DeePMD-kit's graph lower differentiates the short-range energy itself,
+    before the long-range term exists; the charge-response force then needs a
+    second backward through the same descriptor. Where the lower is the plain
+    autograd one, the partition can keep the atomic energies attached instead
+    and differentiate ``sum_i E_i + sum_j dE/dq_j raw_j`` once.
+
+    Not where the lower is something else: a compressed descriptor and
+    ``DP_CUDA_INFER >= 2`` emit the force from fused operators, and a ``zbl``
+    block adds its own terms around the lower.
+    """
+    return (
+        model.has_long_range
+        and not model.training
+        and not _is_compressed(model)
+        and model.zbl is None
+        and cuda_infer_level() < 2
+    )
+
+
+def _launch(run: _Run, charge_spin) -> list[_Launched]:
+    """Every partition's forward, queued without touching the host.
+
+    A host read here would synchronise, and the partition on the next device
+    could not start until this one finished. Kernel launches are asynchronous
+    and each device has its own stream, so a device keeps computing while the
+    host moves on -- except inside the neighbour search, whose blocking host
+    reads wait for their own device. The loop is deliberately single-threaded;
+    ``docs/partitioned-md.md`` records why threads were tried and removed.
+    """
+    return [
+        _launch_one(run, part, device, charge_spin)
+        for part, device in zip(run.parts, run.devices, strict=True)
+    ]
+
+
+def _launch_one(run: _Run, part: Partition, device, charge_spin) -> _Launched:
+    """One partition's forward on its own device. A function rather than a
+    loop body so each partition's captured features are released when it
+    returns, before the next one runs."""
+    dtype = run.dtype
+    with _current_device(device):
+        local = run.replicas[torch.device(device)]
+        condition = _condition_on(local, charge_spin, device, dtype)
+        # One strain leaf per partition: a leaf lives on one device, and the
+        # virial is a sum of contributions, so summed gradients are the same.
+        eps = strain = None
+        if run.compute_virial:
+            eps, strain = _symmetric_strain(dtype, device)
+        graph, node_type, node_coord = partition_graph(
+            part,
+            run.coord_on[torch.device(device)],
+            run.atype,
+            run.rcut,
+            device,
+            dtype,
+            requires_grad=run.long_range,
+            strain=strain,
+            with_csr=_is_compressed(local),
+        )
+        n_node, n_local = part.counts_on(device)
+        # The model's own capture context records the backbone output the
+        # charge head reuses, and it is what permits the graph lower -- a
+        # caller outside one would be reporting the short-range energy alone.
+        capture = (
+            local._capturing_backbone(node_type)
+            if run.long_range
+            else contextlib.nullcontext({})
+        )
+        with capture as captured:
+            if run.merged:
+                # The atomic energies alone, attached to this partition's
+                # coordinates: their backward waits for the charge response.
+                out = local.atomic_model.forward_common_atomic_graph(
+                    graph, node_type, charge_spin=condition
+                )
+            else:
                 out = local.forward_common_lower_graph(
                     node_type,
                     n_node,
@@ -550,120 +826,145 @@ def evaluate_partitioned(
                     destination_sorted=graph.destination_sorted,
                     charge_spin=condition,
                 )
-            # Charges come from the SAME descriptor pass the energy head just ran,
-            # and the tensor is kept live so the charge-response force can
-            # backpropagate through it later. Falling back to a second pass only
-            # when the capture cannot carry the gradient.
-            raw = cap_edge_vec = None
-            if long_range:
-                if _usable_capture(captured):
-                    raw = charges_from_capture(local, captured, node_type, part.n_owned)
-                    cap_edge_vec = captured["edge_vec"]
-                else:
-                    raw = partition_charges(
-                        local, graph, node_type, part.n_owned, condition
-                    )
-            return _Launched(part, out, raw, node_coord, eps, graph, cap_edge_vec)
-
-    launched = [
-        launch_one(part, device) for part, device in zip(parts, devices, strict=True)
-    ]
-
-    # ---- gather phase -------------------------------------------------------
-    # Every device has been given its work. The transfers are device-to-device
-    # onto the gather device and the scatter-adds are device primitives, so no
-    # GPU idles while a CPU loop runs. `.to()` between devices does not
-    # synchronise the host; it orders on the streams.
-    for part, out, raw, *_ in launched:
-        v = part.views(home, dtype)
-        if compute_virial:
-            # Each edge survives in exactly one partition, so the per-partition
-            # virials sum to the global one exactly -- the same ownership
-            # argument as the forces.
-            virial += out["energy_derv_c_redu"].reshape(3, 3).detach().to(home, dtype)
-        # Energy: owned atoms only. Each atom is scored by exactly one owner.
-        per_atom = out["energy"].reshape(-1).detach().to(home, dtype)
-        # Force: every node, ghosts included. A ghost carries the reaction to
-        # an owned atom's edge, and that belongs to the ghost's owner --
-        # scatter-add, exactly as ghost-force reverse communication in a
-        # domain-decomposed MD code.
-        # `energy_derv_r` is already the force, not the energy gradient --
-        # `_to_public_keys` maps it straight onto the public "force" key with
-        # no sign change.
-        node_force = (
-            out["energy_derv_r"].reshape(part.n_node, 3).detach().to(home, dtype)
+        # Charges from the same descriptor pass the energy head just ran, kept
+        # attached for the charge-response backward; a second pass only when
+        # the capture cannot carry the gradient.
+        raw = envelope = contacts = cap_edge_vec = None
+        if run.long_range:
+            if _usable_capture(captured):
+                raw, envelope, contacts = charges_from_capture(
+                    local, captured, node_type, part.n_owned
+                )
+                cap_edge_vec = captured["edge_vec"]
+            else:
+                raw, envelope = partition_charges(
+                    local, graph, node_type, part.n_owned, condition
+                )
+        dipole = quadrupole = None
+        if run.dipole is not None:
+            dipole, quadrupole = _partition_moments(
+                local, captured, node_type, part.n_owned
+            )
+        return _Launched(
+            part,
+            out,
+            raw,
+            node_coord,
+            eps,
+            graph,
+            cap_edge_vec,
+            envelope,
+            contacts,
+            dipole,
+            quadrupole,
         )
+
+
+def _partition_moments(model, captured, node_type, n_owned: int):
+    """The owned atoms' dipoles and quadrupoles from the captured backbone,
+    attached to the partition's graph and zero on the types the charge head
+    excludes."""
+    if not _usable_capture(captured) or "equivariant" not in captured:
+        raise NotImplementedError(
+            "a model with a multipole head needs the shared backbone capture, "
+            "but this partition's forward did not give one"
+        )
+    dipole, quadrupole = model.raw_moments(
+        captured["features"], captured["equivariant"], node_type
+    )
+    keep = charge_mask(model, node_type[None])[0, :n_owned].to(dipole.dtype)
+    dipole = dipole[:n_owned] * keep[:, None]
+    if quadrupole is not None:
+        quadrupole = quadrupole[:n_owned] * keep[:, None, None]
+    return dipole, quadrupole
+
+
+def _gather(run: _Run, launched: list[_Launched]) -> None:
+    """Short-range energies, forces, virial and raw charges onto ``home``.
+
+    The transfers are device-to-device and the scatter-adds device
+    primitives; ``.to()`` between devices orders on the streams without
+    synchronising the host. Each atom's energy and charge come from its one
+    owner; forces from every node, ghosts included, since a ghost carries the
+    reaction to an owned atom's edge and that belongs to the ghost's owner.
+    Each edge survives in exactly one partition, so the virials sum exactly.
+    """
+    home, dtype = run.home, run.dtype
+    for item in launched:
+        part, out, raw, envelope = item.part, item.out, item.raw, item.envelope
+        v = part.views(home, dtype)
+        per_atom = out["energy"].reshape(-1).detach().to(home, dtype)
+        # With one merged backward the force and virial come later, from
+        # `_charge_response_force`.
+        node_force = None
+        if not run.merged:
+            if run.compute_virial:
+                run.virial += (
+                    out["energy_derv_c_redu"].reshape(3, 3).detach().to(home, dtype)
+                )
+            # `energy_derv_r` is already the force, not the energy gradient.
+            node_force = (
+                out["energy_derv_r"].reshape(part.n_node, 3).detach().to(home, dtype)
+            )
+        moments = ((run.dipole, item.dipole), (run.quadrupole, item.quadrupole))
         if part.is_whole_system:
             # Nodes are the atoms in order: the sums have one term each.
-            atom_energy.copy_(per_atom)
-            force.copy_(node_force)
-            if long_range:
-                raw_charge.copy_(raw.detach().to(home, dtype))
+            run.atom_energy.copy_(per_atom)
+            if node_force is not None:
+                run.force.copy_(node_force)
+            if run.long_range:
+                run.raw_charge.copy_(raw.detach().to(home, dtype))
+            if envelope is not None:
+                run.envelope.copy_(envelope.detach().to(home, dtype))
+            for buffer, moment in moments:
+                if moment is not None:
+                    buffer.copy_(moment.detach().to(home, dtype))
             continue
-        atom_energy.index_add_(0, v["owned"], per_atom[: part.n_owned])
-        force.index_add_(0, v["ids"], node_force)
+        run.atom_energy.index_add_(0, v["owned"], per_atom[: part.n_owned])
+        if node_force is not None:
+            run.force.index_add_(0, v["ids"], node_force)
+        if run.long_range:
+            run.raw_charge.index_copy_(0, v["owned"], raw.detach().to(home, dtype))
+        if envelope is not None:
+            run.envelope.index_copy_(0, v["owned"], envelope.detach().to(home, dtype))
+        for buffer, moment in moments:
+            if moment is not None:
+                buffer.index_copy_(0, v["owned"], moment.detach().to(home, dtype))
 
-        if long_range:
-            raw_charge.index_copy_(0, v["owned"], raw.detach().to(home, dtype))
 
-    energy = atom_energy.sum()
-    result = {"energy": energy, "force": force, "atom_energy": atom_energy}
-    if compute_virial:
-        result["virial"] = virial.clone()
-        result["virial_short_range"] = virial.clone()
-    if not long_range:
-        return result
-
-    result["energy_short_range"] = energy
-    result.update(
-        _long_range_global(
-            replicas[home],
-            coord_t,
-            cell,
-            raw_charge,
-            home,
-            dtype,
-            compute_virial=compute_virial,
-            atype=atype if atype_device is None else atype_device,
-            charge_spin=charge_spin,
-            term=long_range_energy,
-            charge_filter=charge_filter,
-        )
-    )
+def _assembled(
+    result: dict,
+    response: tuple,
+    compute_virial: bool,
+    eps_inf: float,
+    merged: bool = False,
+) -> dict:
+    """``result`` with the short-range, long-range and charge-response terms
+    added up, and the reported charges screened. With one merged backward
+    ``response`` already holds the short-range force and virial, and the
+    charge response is not reported on its own."""
+    response_force, response_virial = response
     result["energy"] = result["energy_short_range"] + result["energy_long_range"]
     result["atom_energy_short_range"] = result["atom_energy"]
     result["atom_energy"] = result["atom_energy"] + result["atom_energy_long_range"]
-    result["force"] = result["force"] + result["force_long_range"]
-
-    if compute_born:
-        # Before `_charge_response_force`, which backpropagates through the
-        # same `raw` tensors without retaining the graph.
-        result["born_charge"], born_grads = _born_charges_partitioned(
-            launched, n_atoms, result["charge"], home, dtype, eps_inf=eps_inf
-        )
-    # The energy above used the model's own charges; only the report is
-    # rescaled to screened charges, and after Born so its delta term saw the
-    # unscaled values once and the whole tensor was scaled once.
-    factor = screening_factor(eps_inf)
-    if factor != 1.0:
-        result["charge"] = result["charge"] * factor
-
-    response_force, response_virial = _charge_response_force(
-        launched,
-        n_atoms,
-        result["dE_dq"],
-        home,
-        dtype,
-        compute_virial=compute_virial,
-        born_grads=born_grads if compute_born else None,
-    )
-    result["force_charge_response"] = response_force
-    result["force"] = result["force"] + response_force
+    result["force"] = result["force"] + result["force_long_range"] + response_force
+    if not merged:
+        result["force_charge_response"] = response_force
     if compute_virial:
         result["virial"] = (
             result["virial"] + result["virial_long_range"] + response_virial
         )
-        result["virial_charge_response"] = response_virial
+        if merged:
+            del result["virial_short_range"]
+        else:
+            result["virial_charge_response"] = response_virial
+    # The energy used the model's own charges; only the report is screened,
+    # after the Born tensor took the unscaled ones for its delta term.
+    factor = screening_factor(eps_inf)
+    if factor != 1.0:
+        for key in ("charge", "dipole", "quadrupole"):
+            if key in result:
+                result[key] = result[key] * factor
     return result
 
 
@@ -671,9 +972,8 @@ def to_numpy(result: dict) -> dict:
     """Copy a :func:`evaluate_partitioned` result to the host.
 
     Arrays become numpy, 0-d tensors become Python floats. This is the only
-    download in the pipeline and it is the caller's explicit choice: the
-    driver assembles and returns on the device, so a step that never reads a
-    result on the host never pays for one.
+    download in the pipeline and it is the caller's explicit choice, so a step
+    that never reads a result on the host never pays for one.
     """
     return {key: _to_host(value) for key, value in result.items()}
 
@@ -695,61 +995,74 @@ def _csr_views(graph) -> bool:
 
 
 def _born_charges_partitioned(
-    launched, n_atoms: int, charge, home, dtype, *, eps_inf: float = 1.0
+    run: _Run, launched: list[_Launched], charge, eps_inf: float, shift=None
 ) -> tuple[torch.Tensor, list]:
     r"""Born effective charge tensors, assembled across partitions.
 
-    The global total-charge projection is not an obstacle here, for the same
-    reason it is not one for the energy: it touches only the
-    :math:`q_i\delta_{\alpha\beta}` term, and that arrives already projected
-    from ``_long_range_global``. The derivative half uses the **raw** charges,
-    which are strictly local -- DPA4C is one-hop, so an atom's raw charge sees
-    only edges where it is the centre -- and therefore partitions exactly.
-
-    Each partition contributes both halves of the pair sum for every edge it
-    owns::
+    The global projection touches only the :math:`q_i\delta_{\alpha\beta}`
+    term, which arrives already projected (``charge``). The derivative half
+    uses the **raw** charges of the atoms a partition owns, which its halo
+    covers in full (one cutoff for DPA4C, one per shell for DPA4), and
+    therefore partitions exactly. With a short-contact envelope the local
+    charge is ``w (raw + shift)`` at the fixed ``shift`` the projection
+    found, as local as the raw one. Each partition contributes both halves of
+    the pair sum for every edge it owns::
 
         + 1/2 (r_e (x) g_e)  ->  dst(e)     always owned
         - 1/2 (r_e (x) g_e)  ->  src(e)     owned OR a ghost
 
-    A directed edge survives in exactly one partition, the one owning its
-    destination (``partition_graph`` masks the rest), so summing these over
-    partitions reproduces the serial tensor with no double counting. The src
-    half may land on a ghost, whose contribution belongs to whichever partition
-    owns it -- that is what the scatter-add onto ``global_ids`` does, exactly
-    as ghost forces are returned to their owners.
+    A directed edge survives only in the partition owning its destination, so
+    summing over partitions reproduces the serial tensor with no double
+    counting; a src half on a ghost is scatter-added to its owner, as ghost
+    forces are. Neither partition sees all of an atom's terms alone: its
+    source edges may live in a neighbour's partition.
 
-    Note the asymmetry this resolves: an owned atom's *destination* edges all
-    live here, but its *source* edges point at neighbours that may be ghosts,
-    and those edges live in the neighbour's partition. Neither partition sees
-    all of atom i's terms alone; the scatter-add is what completes the sum.
+    With the GPU list's CSR views and float32 vectors the edge half is summed
+    along the rows by :func:`~deepmd_lr.nvalchemi.born_csr.edge_born_response_csr`;
+    otherwise by the array-API :func:`~deepmd_lr.born.edge_born_response`.
 
-    Returns the assembled tensor and, per partition, the unweighted edge
-    cotangent ``d raw / d edge_vec`` it differentiated (``None`` where no
-    capture was used), for :func:`_charge_response_force` to reuse: the
-    descriptor is one-hop, so the weighted cotangent that force needs is the
-    same gradient scaled by each edge's destination weight, and the second
-    backward through the descriptor is saved. With the GPU list's CSR views
-    and float32 vectors the edge half is summed along the rows by
-    :func:`~deepmd_lr.nvalchemi.born_csr.edge_born_response_csr`; otherwise
-    by the array-API :func:`~deepmd_lr.born.edge_born_response`.
+    Returns the screened tensor and, per partition, the unweighted cotangent
+    ``d raw / d edge_vec`` -- with a list of contacts ``w_dst d raw``, the
+    envelope a plain factor in it -- which :func:`_charge_response_force`
+    reuses instead of a second backward. ``None`` where no capture was used,
+    and where the envelope is attached to the graph.
     """
-    born = torch.zeros((n_atoms, 3, 3), dtype=dtype, device=home)
+    home, dtype = run.home, run.dtype
+    born = torch.zeros((run.n_atoms, 3, 3), dtype=dtype, device=home)
     contributions = []
     unweighted = []
-    # Launch every backward before transferring anything, for the same reason
-    # the forward pass is staged.
-    for part, _out, raw, _node_coord, _eps, graph, cap in launched:
+    # Every backward is launched before anything is transferred, as in the
+    # forward pass.
+    for item in launched:
+        part, raw, graph, cap = item.part, item.raw, item.graph, item.cap
         with _current_device(raw.device):
-            # One VJP per partition. `raw` already holds owned atoms only, and
-            # every kept edge has an owned destination, so this is exactly
-            # d raw_{dst(e)} / d edge_vec_e for the edges this partition owns.
-            # With a captured backbone the features hang off the leaf
-            # `forward_common_lower_graph` made, not off `graph.edge_vec`. The two
-            # are numerically identical, so the outer product below is unaffected;
-            # only the differentiation target changes.
+            # One VJP per partition: `raw` holds owned atoms only and every
+            # kept edge has an owned destination, so this is exactly
+            # d raw_{dst(e)} / d edge_vec_e. With a captured backbone the
+            # features hang off the leaf `forward_common_lower_graph` made,
+            # numerically identical to `graph.edge_vec`.
             leaf = cap if cap is not None else graph.edge_vec
-            (g,) = torch.autograd.grad(raw.sum(), leaf, retain_graph=True)
+            local = raw
+            if item.envelope is not None:
+                shifted = raw + shift.to(device=raw.device, dtype=raw.dtype)
+                local = item.envelope * shifted
+            (g,) = torch.autograd.grad(local.sum(), leaf, retain_graph=True)
+            # The charge response may reuse this cotangent only where it is
+            # `d raw_dst / d edge_vec`, each edge reaching its own
+            # destination's charge alone: a one-hop descriptor.
+            reusable = None
+            if (
+                cap is not None
+                and run.hops == 1
+                and (item.envelope is None or item.contacts is not None)
+            ):
+                reusable = g
+            if item.contacts is not None:
+                # The envelope was a plain factor: d local / d w = raw + shift.
+                # Out of place, so that `reusable` stays the head's own share.
+                g = add_envelope_gradient(
+                    g.clone(), item.contacts, _on_nodes(shifted, part)
+                )
             vec = graph.edge_vec.detach()
             if (
                 _csr_views(graph)
@@ -770,8 +1083,19 @@ def _born_charges_partitioned(
                 node = edge_born_response(
                     g, vec, graph.edge_index, graph.edge_mask, part.n_node
                 )
+            if item.dipole is not None:
+                if item.contacts is not None:
+                    raise NotImplementedError(
+                        "Born tensors of atomic dipoles with a `zbl` block in inference"
+                    )
+                moment = item.dipole
+                if item.envelope is not None:
+                    moment = moment * item.envelope.to(moment.dtype)[:, None]
+                node = node + dipole_born_response(
+                    moment, leaf, graph.edge_index, graph.edge_mask, part.n_node
+                ).to(node.dtype)
             contributions.append((part, node))
-            unweighted.append(g if cap is not None else None)
+            unweighted.append(reusable)
 
     for part, node in contributions:
         born.index_add_(
@@ -779,26 +1103,22 @@ def _born_charges_partitioned(
             part.views(home, dtype)["ids"],
             node.reshape(part.n_node, 3, 3).detach().to(home, dtype),
         )
-    # The delta term, from the globally projected charges. Adding it here
-    # rather than per partition is what makes the acoustic sum rule come out
-    # as the system's actual total charge.
+    # The delta term from the globally projected charges, so the acoustic sum
+    # rule comes out as the system's actual total charge.
     eye = torch.eye(3, dtype=dtype, device=home)
     born = born + charge.reshape(-1, 1, 1).to(home, dtype) * eye
-    # Screened tensor, Z~ = sqrt(eps_inf) Z -- same factor as the serial
-    # `born_charges`, applied once to the assembled whole.
     return born * screening_factor(eps_inf), unweighted
 
 
 def _charge_response_force(
-    launched,
-    n_atoms: int,
+    run: _Run,
+    launched: list[_Launched],
     dE_dq,
-    home,
-    dtype,
-    compute_virial: bool = False,
     born_grads: list | None = None,
+    dE_dw=None,
+    dE_dmoments: tuple = (None, None),
 ) -> tuple[torch.Tensor, torch.Tensor | None]:
-    r"""The force from charges shifting as atoms move.
+    r"""The force (and virial) from charges shifting as atoms move.
 
     Because the charges are predicted rather than fixed, the long-range force
     has a second term beyond the electrostatic one:
@@ -808,61 +1128,96 @@ def _charge_response_force(
                               \frac{\partial q_j}{\partial r_i}
 
     It is not a correction: measured here it is ~3e-2 eV/A against a direct
-    long-range force of ~2.5e-3, an order of magnitude larger.
+    long-range force of ~2.5e-3.
 
     **This is the term that keeps the scheme parallel.** ``dq_j/dr_i`` is
     nonzero only for atoms within ``rcut`` of j, so although the energy is
-    long-ranged its charge derivative is *short*-ranged. Each partition
-    backpropagates only its own owned atoms' cotangents through its own charge
-    head, on its own device -- no autograd graph spans devices and no
-    communication is needed beyond the halo already present.
-
-    The incoming cotangent already passed through the global projection in
-    ``_long_range_global``, including its exclusion mask. Do not project twice.
-
-    The charges arrive already computed, still attached to the graph that
-    produced them, so this is only the backward pass. Rebuilding the neighbour
-    search and re-running the descriptor here -- as an earlier version did --
-    was a third descriptor evaluation per partition for no additional
-    information.
+    long-ranged its charge derivative is short-ranged. Each partition
+    backpropagates its owned atoms' cotangents through its own charge head,
+    on its own device, through the graph the launch phase kept: no autograd
+    graph spans devices and nothing is communicated beyond the halo.
+    ``dE_dq`` already passed through the global projection (and its exclusion
+    mask) in :func:`_long_range_global`; it is not projected again. With a
+    short-contact envelope the charges also move through it: ``dE_dw`` is the
+    energy's derivative with respect to each atom's envelope, and the
+    partition backpropagates ``sum_j (dE/dq_j raw_j + dE/dw_j w_j)``.
 
     ``born_grads``, when the Born tensors were just computed, holds each
-    partition's unweighted cotangent ``d raw / d edge_vec``. The descriptor
-    is one-hop -- a raw charge depends only on the edges into its atom -- so
-    ``d (sum_j w_j raw_j) / d edge_vec_e`` is that gradient times
-    ``w_{dst(e)}``, and the backward through the descriptor is not repeated.
-    """
-    # dE_dq already differentiates through the global, possibly masked projection.
-    force = torch.zeros((n_atoms, 3), dtype=dtype, device=home)
-    virial = torch.zeros((3, 3), dtype=dtype, device=home) if compute_virial else None
+    partition's unweighted cotangent ``d raw / d edge_vec``, kept for a
+    one-hop descriptor only: there ``d (sum_j w_j raw_j) / d edge_vec_e`` is
+    that gradient times ``w_{dst(e)}``, and the backward through the descriptor is not
+    repeated. With a list of contacts the cotangent already holds the
+    envelope, and the weight is divided by it: ``dE/dq_j`` is proportional
+    to the envelope, so the ratio is finite and an atom in contact has none.
 
-    # Launch every backward first, then transfer, for the same reason the
-    # forward pass is staged: a `.cpu()` between them serialises the devices.
+    ``dE_dmoments`` are the energy's derivatives with respect to every atom's
+    dipole and quadrupole, for a model with a multipole head: the moments
+    move with the atoms as the charges do, and ``sum_j (dE/dmu_j . mu_j +
+    dE/dQ_j : Q_j)`` is back-propagated with them.
+    """
+    home, dtype = run.home, run.dtype
+    force = torch.zeros((run.n_atoms, 3), dtype=dtype, device=home)
+    virial = (
+        torch.zeros((3, 3), dtype=dtype, device=home) if run.compute_virial else None
+    )
+    # Every backward first, then the transfers, as in the forward pass.
     gradients = []
-    for k, (part, _out, raw, node_coord, eps, graph, cap) in enumerate(launched):
+    for k, item in enumerate(launched):
+        part, raw, node_coord = item.part, item.raw, item.node_coord
+        eps, graph, cap = item.eps, item.graph, item.cap
         with _current_device(raw.device):
-            weights = dE_dq[part.views(home, dtype)["owned"]].to(
-                device=raw.device, dtype=raw.dtype
-            )
+            owned = part.views(home, dtype)["owned"]
+            weights = dE_dq[owned].to(device=raw.device, dtype=raw.dtype)
+            response = (raw * weights).sum()
+            through = None
+            if item.envelope is not None:
+                through = dE_dw[owned].to(device=raw.device, dtype=raw.dtype)
+                if item.contacts is None:
+                    response = response + (item.envelope * through).sum()
+            for moment, slope in zip(
+                (item.dipole, item.quadrupole), dE_dmoments, strict=True
+            ):
+                if moment is not None:
+                    slope = slope[owned].to(device=moment.device, dtype=moment.dtype)
+                    response = response + (moment * slope).sum()
             targets = [node_coord] if eps is None else [node_coord, eps]
-            if cap is None:
-                grads = torch.autograd.grad((raw * weights).sum(), targets)
+            if run.merged:
+                # The owned atoms' energies with it, as DeePMD-kit's lower
+                # reduces them (ghost rows left out, in its energy precision):
+                # the short-range force rides the same backward. The capture
+                # hangs off this partition's own `edge_vec`, so one stage.
+                energy = item.out["energy"].reshape(-1)[: part.n_owned]
+                total = energy.sum(dtype=torch.float64) + response
+                grads = torch.autograd.grad(total, targets)
+            elif cap is None:
+                grads = torch.autograd.grad(response, targets)
             else:
-                # Two stages, because the captured features hang off the detached
-                # leaf `forward_common_lower_graph` created, which has no path back
-                # to `node_coord` (or to the strain). First the VJP onto that leaf,
-                # then push it through the partition's own `edge_vec`, which IS a
-                # function of both. The leaves are numerically identical, so the
-                # composition is the exact chain rule, and routing through
-                # `graph.edge_vec` keeps the strain derivative the virial needs.
-                g1 = born_grads[k] if born_grads is not None else None
+                # Two stages: the captured features hang off the detached leaf
+                # `forward_common_lower_graph` created, which has no path back
+                # to `node_coord` or the strain. First the VJP onto that leaf,
+                # then through the partition's own `edge_vec`, which is a
+                # function of both; the leaves are numerically identical, so
+                # this is the exact chain rule.
+                # The reuse is of the charges' cotangent alone.
+                reuse = born_grads is not None and item.dipole is None
+                g1 = born_grads[k] if reuse else None
                 if g1 is not None:
-                    w_node = torch.zeros(part.n_node, dtype=g1.dtype, device=g1.device)
-                    w_node[: part.n_owned] = weights.to(g1.dtype)
+                    per_node = weights
+                    if item.contacts is not None:
+                        per_node = torch.where(
+                            item.envelope > 0,
+                            weights / item.envelope.to(weights.dtype),
+                            torch.zeros_like(weights),
+                        )
+                    w_node = _on_nodes(per_node.to(g1.dtype), part)
                     g_e = g1 * w_node[graph.edge_index[1]][:, None]
                 else:
-                    (g_e,) = torch.autograd.grad(
-                        (raw * weights).sum(), cap, retain_graph=True
+                    (g_e,) = torch.autograd.grad(response, cap, retain_graph=True)
+                if item.contacts is not None:
+                    # The envelope was a plain factor: its share of the
+                    # response comes from the list of contacts.
+                    g_e = add_envelope_gradient(
+                        g_e, item.contacts, _on_nodes(through, part)
                     )
                 grads = torch.autograd.grad(
                     (graph.edge_vec * g_e.detach()).sum(), targets
@@ -875,7 +1230,7 @@ def _charge_response_force(
             part.views(home, dtype)["ids"],
             -gradient.reshape(part.n_node, 3).detach().to(home, dtype),
         )
-        if compute_virial:
+        if run.compute_virial:
             virial -= grad_eps.reshape(3, 3).detach().to(home, dtype)
     return force, virial
 
@@ -893,16 +1248,27 @@ def _long_range_global(
     charge_spin=None,
     term=None,
     charge_filter=None,
+    envelope=None,
+    dipole=None,
+    quadrupole=None,
 ) -> dict:
     """The global half: project the charges, then evaluate the reciprocal sum.
 
     ``term`` is the long-range term to evaluate, by default the model's own.
+    ``envelope`` is every atom's short-contact factor (None without a ``zbl``
+    term): the projection's weight, ``q_i = w_i (raw_i + shift)``.
 
-    Returns the direct force ``-dE/dr`` at fixed charge, and ``dE/dq``. The
-    remaining *charge-response* force, ``-sum_j (dE/dq_j) dq_j/dr_i``, is
-    short-ranged and is added per partition by :func:`_charge_response_force`
-    -- taking ``dE/dq`` out as a plain value here is what keeps the autograd
-    graph on one device.
+    Returns the direct force ``-dE/dr`` at fixed charge, and ``dE/dq`` with
+    respect to the raw charges -- with an envelope also ``dE/dw`` -- and the
+    projection's ``charge_shift``. The remaining *charge-response* force,
+    ``-sum_j (dE/dq_j) dq_j/dr_i``, is short-ranged and is added per partition
+    by :func:`_charge_response_force`; taking ``dE/dq`` out as a plain value
+    here is what keeps the autograd graph on one device.
+
+    ``dipole`` and ``quadrupole`` are every atom's moments from a multipole
+    head (None without one). They enter the sum weighted as the charges are,
+    and ``dE_dmu`` and ``dE_dQ``, with respect to the unweighted ones, come
+    back beside ``dE_dq``.
     """
     n_atoms = coord.shape[0]
     coord_t = coord.detach().reshape(1, n_atoms, 3).clone().requires_grad_(True)
@@ -915,9 +1281,7 @@ def _long_range_global(
 
     eps = None
     if compute_virial:
-        # Strain coordinates and cell together; the reciprocal sum is
-        # evaluated on one device, so this is the same construction the
-        # serial model uses.
+        # Coordinates and cell strained together, as the serial model does.
         eps, strain = _symmetric_strain(dtype, device)
         transform = strain.transpose(-1, -2).unsqueeze(0)
         coord_in = torch.bmm(coord_t, transform)
@@ -930,27 +1294,66 @@ def _long_range_global(
     total_charge = 0.0 if condition is None else condition[:, 0]
     types = torch.as_tensor(atype, dtype=torch.int64, device=device).reshape(1, -1)
     mask = charge_mask(model, types)
-    charge = project_to_total_charge(charge_t, total_charge, mask=mask)
+    weight, envelope_t = mask, None
+    if envelope is not None:
+        envelope_t = envelope.detach().reshape(1, n_atoms).clone().requires_grad_(True)
+        weight = envelope_t * mask.to(dtype)
+    charge = projected = project_to_total_charge(charge_t, total_charge, mask=weight)
     if charge_filter is not None:
-        # After the projection, inside this graph: dE/dq below is taken with
-        # respect to the raw charges, so the filter reaches the charge-response
-        # force with no other change.
-        charge = filter_charges(charge, total_charge, charge_filter, mask=mask)
+        # Inside this graph, so dE/dq below already carries the filter to the
+        # charge-response force.
+        charge = filter_charges(
+            charge,
+            total_charge,
+            charge_filter,
+            mask=mask,
+            fallback_weight=weight if envelope_t is not None else None,
+        )
     if term is None:
         term = model.long_range_energy
-    atom_energy = term(coord_in, charge, cell_in)
+    dipole_t = quadrupole_t = None
+    moments = {}
+    if dipole is not None:
+        factor = weight.to(dtype).reshape(1, n_atoms)
+        dipole_t = dipole.detach().reshape(1, n_atoms, 3).clone().requires_grad_(True)
+        moments["dipole"] = dipole_t * factor[..., None]
+        if quadrupole is not None:
+            quadrupole_t = quadrupole.detach().reshape(1, n_atoms, 3, 3).clone()
+            quadrupole_t.requires_grad_(True)
+            moments["quadrupole"] = quadrupole_t * factor[..., None, None]
+    atom_energy = term(coord_in, charge, cell_in, **moments)
     total = atom_energy.sum()
-    targets = [coord_t, charge_t] if eps is None else [coord_t, charge_t, eps]
-    grads = torch.autograd.grad(total, targets)
-    grad_coord, grad_charge = grads[0], grads[1]
+    leaves = {
+        "coord": coord_t,
+        "charge": charge_t,
+        "eps": eps,
+        "w": envelope_t,
+        "mu": dipole_t,
+        "Q": quadrupole_t,
+    }
+    leaves = {key: leaf for key, leaf in leaves.items() if leaf is not None}
+    grads = dict(
+        zip(leaves, torch.autograd.grad(total, list(leaves.values())), strict=True)
+    )
 
     out = {
         "charge": charge.reshape(-1).detach(),
         "energy_long_range": total.detach(),
         "atom_energy_long_range": atom_energy.reshape(-1).detach(),
-        "force_long_range": -grad_coord.reshape(n_atoms, 3).detach(),
-        "dE_dq": grad_charge.reshape(-1).detach(),
+        "force_long_range": -grads["coord"].reshape(n_atoms, 3).detach(),
+        "dE_dq": grads["charge"].reshape(-1).detach(),
+        # What the projection added to every atom that carries weight: the
+        # Born tensor differentiates the charges with this shift held fixed.
+        "charge_shift": projection_shift(projected, charge_t, weight)
+        .reshape(())
+        .detach(),
     }
     if eps is not None:
-        out["virial_long_range"] = -grads[2].reshape(3, 3).detach()
+        out["virial_long_range"] = -grads["eps"].reshape(3, 3).detach()
+    if envelope_t is not None:
+        out["dE_dw"] = grads["w"].reshape(-1).detach()
+    for key, name in (("mu", "dipole"), ("Q", "quadrupole")):
+        if key in grads:
+            out[f"dE_d{key}"] = grads[key][0].detach()
+            out[name] = moments[name][0].detach()
     return out

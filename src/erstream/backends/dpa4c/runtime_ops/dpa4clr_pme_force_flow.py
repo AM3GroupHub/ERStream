@@ -27,47 +27,47 @@ def lower_global(source):
         raise ValueError('unique global observable map required')
     index,output=outputs[0]
     keys=[ast.literal_eval(key) for key in output.value.keys]
-    if keys!=['charge','energy_long_range','atom_energy_long_range','force_long_range','dE_dq']:
+    if keys!=['charge','energy_long_range','atom_energy_long_range','force_long_range','dE_dq','charge_shift']:
         raise ValueError('global observable ownership ABI changed')
     target=keys.index('force_long_range')
     expected_outputs={
         'charge':'charge.reshape(-1).detach()',
         'energy_long_range':'total.detach()',
         'atom_energy_long_range':'atom_energy.reshape(-1).detach()',
-        'dE_dq':'grad_charge.reshape(-1).detach()',
+        'dE_dq':"grads['charge'].reshape(-1).detach()",
+        'charge_shift':'projection_shift(projected, charge_t, weight).reshape(()).detach()',
     }
     if any(ast.unparse(output.value.values[keys.index(key)])!=value
            for key,value in expected_outputs.items()):
         raise ValueError('other observables may escape coordinate gradient storage')
-    if ast.unparse(output.value.values[target])!='-grad_coord.reshape(n_atoms, 3).detach()':
+    if ast.unparse(output.value.values[target])!="-grads['coord'].reshape(n_atoms, 3).detach()":
         raise ValueError('global force sign producer changed')
-    for statement in function.body[index+1:]:
-        parents={child:parent for parent in ast.walk(statement) for child in ast.iter_child_nodes(parent)}
-        for node in ast.walk(statement):
-            if isinstance(node,ast.Name) and isinstance(node.ctx,ast.Load) and node.id=='grad_coord':
-                raise ValueError('negative coordinate gradient has a later reader')
-            if isinstance(node,ast.Subscript) and isinstance(node.value,ast.Name) and node.value.id=='grads':
-                if ast.unparse(node.slice)!='2':
-                    raise ValueError('coordinate gradient tuple has a later reader')
-            if isinstance(node,ast.Name) and isinstance(node.ctx,ast.Load) and node.id=='grads':
-                parent=parents.get(node)
-                if not isinstance(parent,ast.Subscript) or parent.value is not node or ast.unparse(parent.slice)!='2':
-                    raise ValueError('coordinate gradient tuple has a later reader')
+    # Pin the complete post-output readers: only strain, envelope and the two
+    # named moments remain; none can read or publish the coordinate gradient.
+    suffix = """if eps is not None:
+    out['virial_long_range'] = -grads['eps'].reshape(3, 3).detach()
+if envelope_t is not None:
+    out['dE_dw'] = grads['w'].reshape(-1).detach()
+for key, name in (('mu', 'dipole'), ('Q', 'quadrupole')):
+    if key in grads:
+        out[f'dE_d{key}'] = grads[key][0].detach()
+        out[name] = moments[name][0].detach()
+return out"""
+    if [ast.dump(n,include_attributes=False) for n in function.body[index+1:]] != [
+            ast.dump(n,include_attributes=False) for n in ast.parse(suffix).body]:
+        raise ValueError('coordinate gradient has an unknown later reader')
     gradients=[n for n in function.body if isinstance(n,ast.Assign) and len(n.targets)==1 and ast.unparse(n.targets[0])=='grads']
-    if len(gradients)!=1 or ast.unparse(gradients[0].value)!='torch.autograd.grad(total, targets)':
+    expected='dict(zip(leaves, torch.autograd.grad(total, list(leaves.values())), strict=True))'
+    if len(gradients)!=1 or ast.unparse(gradients[0].value)!=expected:
         raise ValueError('complete first backward required before force consumption')
     gradient_index=function.body.index(gradients[0])
-    # Reject even an apparently harmless alias: a retained view could observe
-    # the sign change after this scope returns. Only the native tuple unpack
-    # may occur between backward completion and observable construction.
-    unpack=function.body[gradient_index+1:index]
-    if len(unpack)!=1 or ast.unparse(unpack[0])!='grad_coord, grad_charge = (grads[0], grads[1])':
+    if function.body[gradient_index+1:index]:
         raise ValueError('coordinate gradient ownership or backward order changed')
     for statement in function.body[:gradient_index]:
         if any(isinstance(node,ast.Name) and isinstance(node.ctx,ast.Load)
-               and node.id in ('grad_coord','grads') for node in ast.walk(statement)):
+               and node.id=='grads' for node in ast.walk(statement)):
             raise ValueError('coordinate gradient has an earlier escaped reader')
-    output.value.values[target]=ast.parse(CONSUME+'(grad_coord, coord_t, charge_t, charge, atom_energy, grads)',mode='eval').body
+    output.value.values[target]=ast.parse(CONSUME+"(grads['coord'], coord_t, charge_t, charge, atom_energy, tuple(grads.values()))",mode='eval').body
     return ast.unparse(ast.fix_missing_locations(tree))+'\n'
 
 

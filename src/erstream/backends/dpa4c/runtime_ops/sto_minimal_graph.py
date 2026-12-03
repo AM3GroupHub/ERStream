@@ -39,10 +39,10 @@ def narrow_edge_indices(source):
             'self.edge_index = torch.zeros((2, cap), dtype=torch.int32, device=dev)',
         'self.destination_order = torch.arange(cap, dtype=torch.int64, device=dev)':
             'self.destination_order = torch.arange(cap, dtype=torch.int32, device=dev)',
-        'self.edge_index[0], dtype=wp.int64, requires_grad=False':
-            'self.edge_index[0], dtype=wp.int32, requires_grad=False',
-        'self.edge_index[1], dtype=wp.int64, requires_grad=False':
-            'self.edge_index[1], dtype=wp.int32, requires_grad=False',
+        '_wp_view(self.edge_index[0], wp.int64)':
+            '_wp_view(self.edge_index[0], wp.int32)',
+        '_wp_view(self.edge_index[1], wp.int64)':
+            '_wp_view(self.edge_index[1], wp.int32)',
     }
     for old, new in changes.items():
         assert source.count(old) == 1, old

@@ -9,6 +9,7 @@ construction: CSR assembly applies the edge-to-coordinate derivative directly.
 """
 
 import os
+from types import SimpleNamespace
 from typing import Any
 
 import torch
@@ -44,7 +45,7 @@ def evaluate_joint(
     )
 
     from deepmd_lr.born import screening_factor
-    from deepmd_lr.model.lr_model import _is_compressed
+    from deepmd_lr.model.lr_model import _is_compressed, require_one_hop
     from deepmd_lr.nvalchemi.driver import (
         _born_charges_partitioned,
         _condition_on,
@@ -65,6 +66,10 @@ def evaluate_joint(
             raise ValueError(
                 "joint execution requires an eval-mode compressed LR model"
             )
+    require_one_hop(model, "joint execution")
+    if (getattr(model, "has_multipoles", False) or getattr(model, "has_charge_envelope", False)
+            or getattr(model, "zbl", None) is not None):
+        raise ValueError("joint execution supports charge-only DPA4C models without ZBL or a charge envelope")
     ensure_registered()
     home, dtype = coord.device, coord.dtype
     n_atoms = coord.shape[0]
@@ -93,7 +98,7 @@ def evaluate_joint(
                 )
             graph.edge_vec = graph.edge_vec.detach().requires_grad_(True)
             with (
-                local._capturing_backbone() as captured,
+                local._capturing_backbone(types) as captured,
                 tiled_energy_fitting(local.atomic_model),
             ):
                 atomic = local.atomic_model.forward_common_atomic_graph(
@@ -103,7 +108,7 @@ def evaluate_joint(
                 )
             if not captured or captured["edge_vec"] is not graph.edge_vec:
                 raise RuntimeError("joint execution lost the descriptor edge leaf")
-            raw = charges_from_capture(local, captured, types, part.n_owned)
+            raw, _envelope, _contacts = charges_from_capture(local, captured, types, part.n_owned)
             launched.append(
                 _Launched(part, atomic, raw, node_coord, None, graph, graph.edge_vec)
             )
@@ -135,7 +140,8 @@ def evaluate_joint(
 
             if len(launched) != 1 or not launched[0][0].is_whole_system:
                 raise ValueError("fused BEC requires one whole-system partition")
-            _part, _atomic, raw, _coord, _eps, graph, leaf = launched[0]
+            item = launched[0]
+            raw, graph, leaf = item.raw, item.graph, item.cap
             result["born_charge"] = compute_born_fused(
                 raw,
                 leaf,
@@ -146,19 +152,16 @@ def evaluate_joint(
             )
         else:
             result["born_charge"], born_grads = _born_charges_partitioned(
-                launched,
-                n_atoms,
-                result["charge"],
-                home,
-                dtype,
-                eps_inf=eps_inf,
+                SimpleNamespace(home=home, dtype=dtype, n_atoms=n_atoms, hops=1),
+                launched, result["charge"], eps_inf,
             )
             # Joint energy/charge VJP below does not reuse the unweighted BEC VJP.
             # Release its O(E) storage before allocating the joint edge gradient.
             del born_grads
     local_force = torch.zeros((n_atoms, 3), dtype=dtype, device=home)
     local_virial = torch.zeros((3, 3), dtype=dtype, device=home)
-    for part, atomic, raw, _node_coord, _eps, graph, leaf in launched:
+    for item in launched:
+        part, atomic, raw, graph, leaf = item.part, item.out, item.raw, item.graph, item.cap
         with _current_device(raw.device):
             owned = part.views(home, dtype)["owned"]
             weights = result["dE_dq"][owned].to(raw.device, raw.dtype)

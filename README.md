@@ -59,7 +59,7 @@ python -m pip install 'cuequivariance-ops-torch-cu13==0.12.0'
 For DPA4C-ER, in a separate environment:
 
 ```bash
-python -m pip install -c configs/dpa4c/constraints/toolkit-ops-041.txt '.[dpa4c]' ./plugins/dpa4c-er
+python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/dpa4c-er
 ```
 
 Then follow the [native build instructions](docs/dpa4c-er.md#native-builds) before using optimized DPA4C-ER execution. Only load trusted checkpoints: loading PyTorch checkpoints may execute code.
@@ -123,7 +123,9 @@ Citation metadata for the software and the paper is in [CITATION.cff](CITATION.c
 
 ## License
 
-ERStream is licensed under LGPL-3.0-or-later, with retained Apache-2.0 components (`LGPL-3.0-or-later AND Apache-2.0`). See [LICENSE](LICENSE), [COPYING](COPYING), [NOTICE](NOTICE) and [component licenses](licenses/).
+ERStream code and its modifications to the bundled deepmd-lr plugin are LGPL-3.0-or-later.
+The distribution also retains Apache-2.0 components and upstream MIT deepmd-lr code
+(`LGPL-3.0-or-later AND Apache-2.0 AND MIT`). See [LICENSE](LICENSE), [COPYING](COPYING), [NOTICE](NOTICE) and [component licenses](licenses/).
 
 ## Contributing
 

@@ -8,6 +8,7 @@ native-compiler fallback, process group, or hidden single-device retry.
 """
 import queue
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import torch
@@ -67,6 +68,10 @@ class LocalPartition:
     """Keep exactly one rank's local graph alive between forward and reverse."""
     def __init__(self, model, device, atype, charge_spin, *, device_outputs=False):
         from deepmd_lr.nvalchemi import driver
+        driver.require_one_hop(model, "ERStream spatial ranks")
+        if (getattr(model, "has_multipoles", False) or getattr(model, "has_charge_envelope", False)
+                or getattr(model, "zbl", None) is not None):
+            raise ValueError("ERStream spatial ranks support charge-only DPA4C models without ZBL or a charge envelope")
         self.d = driver
         self.model, self.device = model, torch.device(device)
         self.atype, self.charge_spin = atype, charge_spin
@@ -96,23 +101,23 @@ class LocalPartition:
                 part, coord, self.atype, float(local.get_rcut()), device, dtype,
                 requires_grad=True, strain=strain, with_csr=d._is_compressed(local))
             nn, nl = part.counts_on(device)
-            with local._capturing_backbone() as captured:
+            with local._capturing_backbone(nt) as captured:
                 out = local.forward_common_lower_graph(
                     nt, nn, nl, graph.edge_index, graph.edge_vec, graph.edge_mask,
                     destination_order=graph.destination_order,
                     destination_row_ptr=graph.destination_row_ptr,
                     source_order=graph.source_order, source_row_ptr=graph.source_row_ptr,
                     destination_sorted=graph.destination_sorted, charge_spin=condition)
-            cap = None
+            cap = contacts = None
             if d._usable_capture(captured):
-                raw = d.charges_from_capture(local, captured, nt, part.n_owned)
+                raw, envelope, contacts = d.charges_from_capture(local, captured, nt, part.n_owned)
                 cap = captured['edge_vec']
             else:
-                raw = d.partition_charges(local, graph, nt, part.n_owned, condition)
+                raw, envelope = d.partition_charges(local, graph, nt, part.n_owned, condition)
             nlist = part.neighbor_list_on(device)
             if nlist is not None and hasattr(nlist, 'status') and bool(nlist.status[:2].any()):
                 raise RuntimeError('DPA rank neighbor capacity overflow; no truncated result/retry')
-            self.launched = d._Launched(part, out, raw, nodes, eps, graph, cap)
+            self.launched = d._Launched(part, out, raw, nodes, eps, graph, cap, envelope, contacts)
             payload = dict(energy=self._out(out['energy'].reshape(-1)[:part.n_owned]),
                            raw=self._out(raw), force=self._out(out['energy_derv_r'].reshape(part.n_node, 3)))
             if virial:
@@ -140,16 +145,17 @@ class LocalPartition:
                 # The pinned helpers address atoms through ``part.views``; in the
                 # node frame those are the identity, so their outputs are node-sized.
                 launched = self.launched._replace(part=_NodeFrame(part, dev, dt))
+                run = SimpleNamespace(home=dev, dtype=dt, n_atoms=part.n_node,
+                                      compute_virial=virial, merged=False, hops=1)
                 grads = None
                 result = {}
                 if born:
                     # Only the edge term here; root adds projected q_i I once.
                     z, grads = self.d._born_charges_partitioned(
-                        [launched], part.n_node, torch.zeros(part.n_node, device=dev, dtype=dt), dev, dt)
+                        run, [launched], torch.zeros(part.n_node, device=dev, dtype=dt), 1.0)
                     result['born'] = self._out(z)
                 force, v = self.d._charge_response_force(
-                    [launched], part.n_node, weights, dev, dt,
-                    compute_virial=virial, born_grads=grads)
+                    run, [launched], weights, born_grads=grads)
                 result['force'] = self._out(force)
                 if virial:
                     result['virial'] = self._out(v)

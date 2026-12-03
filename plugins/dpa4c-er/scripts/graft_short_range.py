@@ -1,5 +1,7 @@
 #!/usr/bin/env python
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: MIT AND LGPL-3.0-or-later
+# Upstream code: MIT; see LICENSE.
+# ERStream modifications: LGPL-3.0-or-later; see LICENSE.ERStream.
 # Copyright (c) 2026 Xiaoyun Yu and ERStream contributors
 """Graft a trained short-range checkpoint into a long-range model.
 
@@ -55,9 +57,15 @@ def _scale_charge_head_output(state: dict, scale: float) -> int:
     if not 0.0 < scale <= 1.0:
         raise ValueError(f"charge output scale must be in (0, 1], got {scale}")
 
-    tag = "charge_fitting."
+    # The multipole head with it: its moments are quadratic in the energy
+    # too, and as fresh.
+    tags = ("charge_fitting.", "multipole_fitting.")
     layer_keys = [
-        k for k in state if tag in k and ".layers." in k and k.endswith((".w", ".b"))
+        k
+        for k in state
+        if any(tag in k for tag in tags)
+        and ".layers." in k
+        and k.endswith((".w", ".b"))
     ]
     depth: dict[str, int] = {}
     for key in layer_keys:
@@ -71,7 +79,7 @@ def _scale_charge_head_output(state: dict, scale: float) -> int:
             state[key] = state[key] * scale
             scaled += 1
     for key in state:
-        if key.endswith(tag + "bias_atom_e"):
+        if key.endswith(tuple(tag + "bias_atom_e" for tag in tags)):
             state[key] = state[key] * scale
             scaled += 1
     return scaled
@@ -101,6 +109,13 @@ def main() -> None:
     warm_state = warm["model"]
 
     model_params = copy.deepcopy(json.load(open(args.input))["model"])
+    # What `dp train` fills in before it builds a model -- a DPA4 `sel` from
+    # the neighbour statistics, every default -- the warm-up run recorded;
+    # an input file leaves it out. The input's own keys win.
+    recorded = warm_state.get("_extra_state", {}).get("model_params", {})
+    for part in ("descriptor", "fitting_net"):
+        if isinstance(recorded.get(part), dict) and part in model_params:
+            model_params[part] = {**recorded[part], **model_params[part]}
     joint = get_model(copy.deepcopy(model_params))
     fresh = {PREFIX + k: v for k, v in joint.state_dict().items()}
 

@@ -22,7 +22,7 @@ def lower_producer(source):
         'self.edge_index = torch.zeros((2, cap), dtype=torch.int32, device=dev)',
         'self.edge_index = torch.zeros((1, cap), dtype=torch.int32, device=dev)')
     source = once(source,
-        'self._wp_dst = wp.from_torch(\n            self.edge_index[1], dtype=wp.int32, requires_grad=False\n        )',
+        'self._wp_dst = _wp_view(self.edge_index[1], wp.int32)',
         'self._wp_dst = None  # Destination is implicit in canonical CSR.')
     source = once(source, '        dst[e] = wp.int32(0)',
         '        # No retained destination row in this private inference ABI.')

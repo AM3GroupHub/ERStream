@@ -242,5 +242,5 @@ def allowed_resource(name):
                 or path.as_posix() == 'compat/toolkit-producers.json')
     if name.startswith('backend/'):
         path = Path(name)
-        return path.suffix in {'.py', '.toml', '.md'} or path.name in {'LICENSE', 'COPYING'}
+        return path.suffix in {'.py', '.toml', '.md'} or path.name in {'LICENSE', 'COPYING', 'LICENSE.ERStream'}
     return name in {'notices/NOTICE', 'notices/LICENSE', 'notices/COPYING'}

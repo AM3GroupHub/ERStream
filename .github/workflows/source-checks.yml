@@ -38,8 +38,8 @@ jobs:
       - name: Resolve MACE default profile (0.5.0)
         if: matrix.family == 'mace'
         run: python -m pip install --dry-run --ignore-installed --no-build-isolation '.[mace]'
-      - name: Resolve the DPA4C-ER reference profile (0.4.1) with the plugin
+      - name: Resolve the DPA4C-ER reference profile (0.5.0) with the plugin
         if: matrix.family == 'dpa4c'
         run: >-
           python -m pip install --dry-run --ignore-installed --no-build-isolation
-          -c configs/dpa4c/constraints/toolkit-ops-041.txt '.[dpa4c]' ./plugins/dpa4c-er
+          -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/dpa4c-er

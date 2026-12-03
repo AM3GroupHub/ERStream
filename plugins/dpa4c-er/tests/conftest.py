@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Xiaoyun Yu and ERStream contributors
 """Collect the plugin tests only where the DPA4C dependencies are installed.
 
-ERStream's MACE environment cannot import DeePMD-kit or Toolkit-Ops 0.4.1, so a
+ERStream's MACE environment cannot import DeePMD-kit or Toolkit-Ops 0.5.0, so a
 plain ``pytest`` run there leaves these modules out instead of failing to import.
 """
 import importlib.util

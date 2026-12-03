@@ -84,20 +84,18 @@ def lower_lifetimes(original, output):
                 and ast.unparse(n) in ("del mesh_grid", "del mesh_fft")]
     conditional_releases = [n for n in body if isinstance(n, ast.If)
                 and ast.unparse(n.test) == "not need_virial_output"]
-    if profile == '0.5.0':
-        assert len(releases) == 2, "unexpected Toolkit-Ops lifetime source"
-        assert len(conditional_releases) == 1 and not conditional_releases[0].orelse
-        assert len(conditional_releases[0].body) == 1
-        assert ast.unparse(conditional_releases[0].body[0]) == "del convolved_mesh"
-        for release in releases + conditional_releases:
-            body.remove(release)
-    else:
-        assert not releases and not conditional_releases
+    assert profile == '0.5.0', "unsupported Toolkit-Ops producer"
+    assert len(releases) == 2, "unexpected Toolkit-Ops lifetime source"
+    assert len(conditional_releases) == 1 and not conditional_releases[0].orelse
+    assert len(conditional_releases[0].body) == 1
+    assert ast.unparse(conditional_releases[0].body[0]) == "del convolved_mesh"
+    for release in releases + conditional_releases:
+        body.remove(release)
     virial_init = assignment("virial")
     virial_if = conditional("need_virial_output")
     assert isinstance(virial_if.body[0], ast.If)
     assert ast.unparse(virial_if.body[0].test) == "compute_virial"
-    assert ast.unparse(virial_if.body[1]) == ("del mesh_fft_raw, convolved_mesh" if profile == "0.5.0" else "del mesh_fft_raw")
+    assert ast.unparse(virial_if.body[1]) == "del mesh_fft_raw, convolved_mesh"
     virial_compute = virial_if.body.pop(0)
     virial_if.body.pop(0)
     body.remove(virial_init)
@@ -127,7 +125,7 @@ _active_head_primer = None
 
 
 @contextmanager
-def pme_plan(output, *, prime=False, lifetimes=False, spectral=False, prime_heads=False, toolkit_ops="0.4.1"):
+def pme_plan(output, *, prime=False, lifetimes=False, spectral=False, prime_heads=False, toolkit_ops="0.5.0"):
     global _active_head_primer
     require_installed(toolkit_ops)
     from deepmd_lr.nvalchemi.evaluator import DistributedEvaluator

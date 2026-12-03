@@ -1,4 +1,6 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: MIT AND LGPL-3.0-or-later
+# Upstream code: MIT; see LICENSE.
+# ERStream modifications: LGPL-3.0-or-later; see LICENSE.ERStream.
 # Copyright (c) 2026 Xiaoyun Yu and ERStream contributors
 """Environment-dependent partial charges for the long-range term.
 
@@ -92,20 +94,26 @@ def projection_shift(
     of a frame, ``(Q - sum_j raw_j) / N``; this returns it, shape ``(nf,)``,
     measured from the two charge sets so it holds for any mask. It is the
     per-atom gap between the raw and the projected charges, and the quantity
-    the ``ener_lr`` loss penalises.
+    the ``ener_lr`` loss penalises (:mod:`deepmd_lr.loss` says why).
 
-    Why it needs penalising: a constant added to every raw charge of a frame
-    is removed exactly by the projection, so single-material training frames
-    leave each material's raw offset free. Two materials then carry offsets
-    that differ slightly, and at an interface the projection spreads that
-    difference over both bulks as a charge that grows with the thickness.
+    ``mask`` may be a weight in [0, 1] rather than a boolean, as the
+    projection's may: with ``q_i = w_i (raw_i + shift)`` the shift is
+    ``sum_i (q_i - w_i raw_i) / sum_i w_i`` over the atoms that carry weight.
     """
-    diff = charge - raw_charge
     if mask is None:
-        return diff.mean(dim=-1)
-    weight = mask.to(diff.dtype)
-    n_real = weight.sum(dim=-1)
-    return (diff * weight).sum(dim=-1) / torch.clamp(n_real, min=1.0)
+        return (charge - raw_charge).mean(dim=-1)
+    weight = mask.to(charge.dtype)
+    carried = ((charge - raw_charge * weight) * (weight > 0)).sum(dim=-1)
+    total = weight.sum(dim=-1)
+    return torch.where(
+        total > 0, carried / torch.where(total > 0, total, torch.ones_like(total)), 0.0
+    )
+
+
+def _known_neutral(total_charge: Any) -> bool:
+    """Whether the total charge is the plain number zero, known without
+    asking a device: a tensor's value is not looked at."""
+    return not hasattr(total_charge, "shape") and total_charge == 0
 
 
 def check_charge_filter(charge_filter: Any) -> tuple[float, float] | None:
@@ -141,12 +149,14 @@ def filter_charges(
     total_charge: Any,
     charge_filter: tuple[float, float],
     mask: torch.Tensor | None = None,
+    *,
+    fallback_weight: torch.Tensor | None = None,
 ) -> torch.Tensor:
     r"""Switch small charges off, smoothly, and restore the total on the rest.
 
-    A simulation-only device against charge that a model leaves spread over a
-    bulk: below a threshold an atom's charge is set exactly to zero, so a
-    bulk whose atoms each carry a little charge carries none.
+    Used in training and inference when configured on the model, or as a
+    simulation override. Below a threshold an atom's charge is exactly zero,
+    so a bulk whose atoms each carry a little charge carries none.
 
     With ``x = |q_i|`` and ``u = (x - c_t + delta) / (2 delta)`` clipped to
     [0, 1], the weight is
@@ -161,11 +171,14 @@ def filter_charges(
     .. math:: q'_i = y_i q_i + y_i (Q - \sum_j y_j q_j) / \sum_j y_j ,
 
     so an atom switched off stays exactly at zero. A frame with no atom left
-    above the threshold spreads ``Q`` uniformly, as the plain projection does.
+    above the threshold spreads ``Q`` uniformly, as the plain projection does,
+    or according to ``fallback_weight`` when the projection was weighted.
 
     ``charge`` is ``(nf, nloc)`` and already satisfies the total; ``mask``
     marks the real atoms. Differentiable, so autograd carries the filter into
-    the charge-response force.
+    the charge-response force. ``fallback_weight`` is the full weight passed
+    to the projection, including zeros for padding and excluded atoms. It
+    affects only the fallback, so the surviving charges are not reweighted.
     """
     dtype = charge.dtype
     weight = torch.ones_like(charge) if mask is None else mask.to(dtype)
@@ -180,7 +193,14 @@ def filter_charges(
         total = total.reshape(-1).expand(charge.shape[0])
     deficit = total - kept.sum(dim=-1)
     y_sum = y.sum(dim=-1)
-    n_real = torch.clamp(weight.sum(dim=-1), min=1.0)
+    # A known neutral total makes every empty-filter fallback exactly zero.
+    # Keep that common path independent of the envelope's autograd graph.
+    if fallback_weight is None or _known_neutral(total_charge):
+        n_real = torch.clamp(weight.sum(dim=-1), min=1.0)
+    else:
+        weight = fallback_weight.to(dtype)
+        n_real = weight.sum(dim=-1)
+        n_real = torch.where(n_real > 0, n_real, torch.ones_like(n_real))
     any_kept = y_sum > 0
     share = torch.where(
         any_kept[:, None],
@@ -230,13 +250,20 @@ def project_to_total_charge(
     mask
         Optional ``(nf, nloc)`` mask of real atoms; falsy entries are treated
         as padding, take no share of the deficit, and are returned as zero.
-        ``None`` means every atom is real.
+        ``None`` means every atom is real. A weight in [0, 1] is taken as it
+        is, ``q_i = w_i (raw_i + shift)`` with the shift fixed by the total:
+        that is how the short-contact envelope switches an atom's charge off
+        (:mod:`deepmd_lr.zbl`), smoothly and whatever offset the raw charges
+        carry.
 
     Returns
     -------
     Array
         Constrained charges, shape ``(nf, nloc)``. Summing over ``nloc``
-        reproduces ``total_charge`` for every frame.
+        reproduces ``total_charge`` for frames with nonzero total weight.
+        Floating weights that are all zero cannot carry a nonzero total:
+        that frame returns NaN charges. Neutral frames and all-padding
+        boolean masks still return zeros. No device-to-host check is needed.
     """
     xp = array_api_compat.array_namespace(raw_charge)
     dtype = raw_charge.dtype
@@ -257,10 +284,18 @@ def project_to_total_charge(
     else:
         target = xp.astype(xp.reshape(target, (-1,)), dtype)
 
-    # A frame with no real atoms has nothing to correct; guard the divide so it
-    # yields 0 rather than a NaN that would poison the whole batch's gradients.
+    # Keep empty neutral/padding frames differentiable with a safe denominator.
     safe_n = xp.where(n_real > 0, n_real, xp.ones_like(n_real))
-    shift = xp.where(n_real > 0, (target - current) / safe_n, xp.zeros_like(n_real))
+    empty = xp.zeros_like(n_real)
+    if (
+        mask is not None
+        and xp.isdtype(mask.dtype, "real floating")
+        and not _known_neutral(total_charge)
+    ):
+        # A closed envelope cannot carry Q != 0. Fail through non-finite
+        # outputs (as ZBL contact overflow does), without synchronizing CUDA.
+        empty = xp.where(target == 0, empty, xp.full_like(empty, float("nan")))
+    shift = xp.where(n_real > 0, (target - current) / safe_n, empty)
 
     return (raw_charge + shift[..., None]) * weight
 

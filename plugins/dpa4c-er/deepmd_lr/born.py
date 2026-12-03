@@ -1,4 +1,6 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: MIT AND LGPL-3.0-or-later
+# Upstream code: MIT; see LICENSE.
+# ERStream modifications: LGPL-3.0-or-later; see LICENSE.ERStream.
 # Copyright (c) 2026 Xiaoyun Yu and ERStream contributors
 r"""Born effective charge tensors from the model's own predicted charges.
 
@@ -13,10 +15,9 @@ The tensor, adapting 10.1021/acs.jctc.6c00146:
 
 What this is, and what it is not
 --------------------------------
-**It is not the dipole derivative.** That distinction is not pedantic -- it
-decides whether a field force is conservative -- so it was measured rather than
-assumed. For a charge model carrying a global total-charge constraint, the exact
-dipole derivative of an isolated system is
+**It is not the dipole derivative.** That distinction decides whether a field
+force is conservative. For a charge model carrying a global total-charge
+constraint, the exact dipole derivative of an isolated system is
 
 .. math::
     \frac{\partial M_\alpha}{\partial r_{i\beta}}
@@ -52,6 +53,19 @@ feature depends only on edges where its atom is the *centre*:
 per-edge derivative in a single pass -- not one pass per atom, which is what a
 naive Jacobian would cost.
 
+With message passing
+--------------------
+On a descriptor that passes messages (DPA4) a charge also depends on edges
+elsewhere within its reach, and the same single pass gives, for every edge,
+the response of *all* charges to that pair vector, ``sum_k d raw_k / d
+edge_vec_e``. The tensor keeps its pair form with that derivative in place of
+the pair's own: each pair vector's whole effect on the charges is assigned,
+half and half, to the pair's two atoms. Where only the pair's own charges
+respond this is the formula above unchanged; a third atom's response enters
+with the pair's lever arm rather than its own position. The sum rule holds as
+before, and nothing but edge vectors is used, so periodic images need no
+bookkeeping.
+
 Raw or constrained charges
 --------------------------
 The derivative uses the **raw**, pre-projection charges; the :math:`\delta`
@@ -67,9 +81,9 @@ Splitting the roles keeps what the constraint is for and drops the artefact:
 the acoustic sum rule :math:`\sum_i Z_i = Q\,\mathbf 1` still holds *exactly*,
 because the ``dst - src`` bracket telescopes to zero whatever the derivative is.
 
-Which is also the reason that sum rule is worthless as a check. It held to
-1e-16 for every variant tried here, including ones disagreeing with each other
-by 100%. It is a regression guard, not a validation.
+Which is also why that sum rule is worthless as a check: it held to 1e-16 for
+variants disagreeing with each other by 100%. It is a regression guard, not a
+validation.
 """
 
 import math
@@ -85,7 +99,20 @@ from deepmd.dpmodel.utils.neighbor_graph import (
     segment_sum,
 )
 
-__all__ = ["born_charges", "field_force", "screening_factor"]
+__all__ = [
+    "EPS_INF_NEEDS_CHARGES",
+    "born_charges",
+    "field_force",
+    "screening_factor",
+]
+
+#: The refusal for ``eps_inf != 1`` on a model without a charge head: there is
+#: nothing to scale, so the value can only be a mistake.
+EPS_INF_NEEDS_CHARGES = (
+    "eps_inf scales the reported charges, which need the charge head -- this "
+    "model has no `long_range` block, so it predicts no charges. Leave eps_inf "
+    "at 1.0."
+)
 
 
 def screening_factor(eps_inf: Any) -> float:
@@ -131,6 +158,53 @@ def edge_born_response(g, vec, edge_index, edge_mask, n_node: int) -> torch.Tens
     return 0.5 * (segment_sum(outer, dst, n_node) - segment_sum(outer, src, n_node))
 
 
+def dipole_born_response(
+    dipole: torch.Tensor,
+    edge_vec: torch.Tensor,
+    edge_index: torch.Tensor,
+    edge_mask: torch.Tensor,
+    n_node: int,
+    create_graph: bool = False,
+) -> torch.Tensor:
+    r"""What atomic dipoles add to the Born tensors, ``(N, 3, 3)``:
+    :math:`\sum_j \partial\mu_{j\alpha} / \partial r_{i\beta}`.
+
+    The polarisation of charges and dipoles is :math:`P = \sum_j q_j r_j +
+    \sum_j \mu_j`, and this is the second sum's derivative. No position
+    stands in it, so it needs no pair form: a dipole depends on the atoms
+    through the edge vectors :math:`v_e = r_\text{src} - r_\text{dst}` only,
+    and
+
+    .. math::
+        \sum_j \frac{\partial\mu_{j\alpha}}{\partial r_{i\beta}}
+          = \sum_{e:\,\text{src}(e)=i} G^\alpha_{e\beta}
+          - \sum_{e:\,\text{dst}(e)=i} G^\alpha_{e\beta},
+        \qquad G^\alpha_e = \frac{\partial \sum_j \mu_{j\alpha}}{\partial v_e}.
+
+    Three backward passes, exact at any depth of message passing and in a
+    periodic cell. Summed over the atoms it vanishes, so the acoustic sum
+    rule stays the total charge. A quadrupole adds nothing: a uniform field
+    couples to the dipole moment alone.
+
+    ``dipole`` holds the owned atoms on the flat node axis, attached to
+    ``edge_vec``. Ghost rows need no padding: only the sum is differentiated;
+    its response is scattered onto all ``n_node`` nodes.
+    """
+    src = edge_index[0].to(torch.int64)
+    dst = edge_index[1].to(torch.int64)
+    rows = []
+    for axis in range(3):
+        (g,) = torch.autograd.grad(
+            dipole[:, axis].sum(),
+            edge_vec,
+            create_graph=create_graph,
+            retain_graph=True,
+        )
+        g = g * edge_mask[:, None].to(g.dtype)
+        rows.append(segment_sum(g, src, n_node) - segment_sum(g, dst, n_node))
+    return torch.stack(rows, dim=1)
+
+
 def born_charges(
     charge: torch.Tensor,
     raw: torch.Tensor,
@@ -140,6 +214,8 @@ def born_charges(
     *,
     create_graph: bool = False,
     eps_inf: float = 1.0,
+    finish_gradient: Any = None,
+    dipole: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """Per-atom Born effective charge tensors, shape ``(nf, nloc, 3, 3)``.
 
@@ -169,6 +245,15 @@ def born_charges(
         multiplied by :math:`\\sqrt{\\varepsilon_\\infty}`, the factor that
         turns the model's Coulomb charges into screened ones; see
         :func:`screening_factor`. ``1.0`` (vacuum) changes nothing.
+    finish_gradient
+        Called on ``d raw / d edge_vec`` before it is reduced, for a caller
+        whose ``raw`` holds a factor it keeps out of the autograd graph: the
+        short-contact envelope in inference, whose share is added from its
+        list of contacts (:func:`deepmd_lr.zbl.add_envelope_gradient`).
+    dipole
+        Atomic dipoles on the flat node axis, ``(N, 3)``, attached to
+        ``edge_vec``, for a model that has them: their derivative is added
+        (:func:`dipole_born_response`).
 
     Returns
     -------
@@ -188,12 +273,15 @@ def born_charges(
             "be mapped back onto the frame layout."
         )
 
-    # One backward pass for every edge. Summing over j is legitimate only
-    # because the descriptor is one-hop: each edge feeds exactly one atom's
-    # charge, its centre, so the summed cotangent carries no cross terms.
+    # One backward pass for every edge. For a one-hop descriptor each edge
+    # feeds exactly one atom's charge, its centre, so the summed cotangent
+    # carries no cross terms; with message passing it is the pair form of
+    # the module docstring.
     (g,) = torch.autograd.grad(
         raw.sum(), edge_vec, create_graph=create_graph, retain_graph=True
     )
+    if finish_gradient is not None:
+        g = finish_gradient(g)
     # Defensive, not load-bearing: DPA4C multiplies its cutoff envelope by the
     # mask, so a guard edge already contributes an identically zero gradient.
     # `edge_force_virial` masks anyway, and so do we -- a future builder that
@@ -203,7 +291,12 @@ def born_charges(
 
     eye = torch.eye(3, dtype=charge.dtype, device=charge.device)
     diag = charge.reshape(-1)[:, None, None] * eye[None]
-    out = (diag + response.to(charge.dtype)).reshape(nf, nloc, 3, 3)
+    total = diag + response.to(charge.dtype)
+    if dipole is not None:
+        total = total + dipole_born_response(
+            dipole, edge_vec, edge_index, edge_mask, n_total, create_graph
+        ).to(charge.dtype)
+    out = total.reshape(nf, nloc, 3, 3)
     # Both halves are built from the same charges, so the screening factor
     # multiplies the whole tensor: Z~ = sqrt(eps_inf) Z, as q~ = sqrt(eps_inf) q.
     factor = screening_factor(eps_inf)

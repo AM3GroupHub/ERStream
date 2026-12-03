@@ -225,6 +225,9 @@ class InferenceExecutor:
         local = replicas[device]
         if local.training or not local.has_long_range or not _is_compressed(local):
             raise ValueError("executor requires frozen compressed LR model")
+        if (getattr(local, "has_multipoles", False) or getattr(local, "has_charge_envelope", False)
+                or getattr(local, "zbl", None) is not None):
+            raise ValueError("executor supports charge-only DPA4C models without ZBL or a charge envelope")
         invocation = Invocation()
         token = ACTIVE.set(invocation)
         try:
@@ -251,14 +254,14 @@ class InferenceExecutor:
                             raise ValueError("graph lacks exact reciprocal edge vectors")
                         self.calls["reciprocal_graph_checks"] = self.calls.get("reciprocal_graph_checks", 0) + 1
                 graph.edge_vec = graph.edge_vec.detach().requires_grad_(True)
-                with local._capturing_backbone() as captured, owned_fitting(local.atomic_model, invocation):
+                with local._capturing_backbone(types) as captured, owned_fitting(local.atomic_model, invocation):
                     atomic = local.atomic_model.forward_common_atomic_graph(graph, types, charge_spin=condition)
                 if not captured or captured["edge_vec"] is not graph.edge_vec:
                     raise RuntimeError("lost backbone capture")
                 if self.tiled_charge:
                     raw, tiled_born_d = self.charge_and_derivative(local, captured, types, part.n_owned)
                 else:
-                    raw = charges_from_capture(local, captured, types, part.n_owned)
+                    raw, _envelope, _contacts = charges_from_capture(local, captured, types, part.n_owned)
                 atom_energy = atomic["energy"].reshape(-1).detach().to(home, dtype)
 
                 def head_derivatives():

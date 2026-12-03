@@ -5,14 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "deepmd-lr"
 version = "0.1.0"
-description = "DPA4C-ER model plugin for DeePMD-kit, shipped with ERStream"
+description = "DPA4C-ER and DPA4-ER model plugin for DeePMD-kit, shipped with ERStream"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
-license = "LGPL-3.0-or-later"
-license-files = ["LICENSE", "COPYING"]
+license = "MIT AND LGPL-3.0-or-later"
+license-files = ["LICENSE", "LICENSE.ERStream", "COPYING"]
 dependencies = [
     "deepmd-kit==3.2.0",
-    "nvalchemi-toolkit-ops>=0.4.1",
+    "nvalchemi-toolkit-ops==0.5.0",
     "torch>=2.11.0",
     # `deepmd_lr.ase` is built on ASE's Calculator, and the partitioned
     # evaluator reads its mass table. 3.29 provides `thermalize_momenta`,

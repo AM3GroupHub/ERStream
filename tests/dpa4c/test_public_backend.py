@@ -428,7 +428,7 @@ def test_real_backend_stack_with_cpu_plugin_doubles(atoms,tmp_path,monkeypatch,f
         monkeypatch.setattr(backend,'plugin_identity',lambda:(tmp_path,{}))
         pipeline=importlib.import_module('erstream.backends.dpa4c.lr_pipeline_compiler')
         def compile_empty(*a,**k):
-            assert k['config'].toolkit_ops=='0.4.1'
+            assert k['config'].toolkit_ops=='0.5.0'
             return SimpleNamespace(strategies=[],manifest={},source_root=work)
         monkeypatch.setattr(pipeline,'compile_inference_pipeline',compile_empty)
         capacity=importlib.import_module('erstream.backends.dpa4c.lr_pipeline_capacity_catalog')
@@ -592,6 +592,7 @@ def test_native_namespace_reuse_refuses_a_different_binary(monkeypatch,tmp_path)
 def test_checkpoint_capabilities_are_checked_on_cpu_before_device_move(tmp_path,monkeypatch,filtered):
     model=torch.nn.Linear(1,1)
     model.has_long_range=True;model.trained_charge_filter={'kind':'unsupported'} if filtered else None
+    model.atomic_model=SimpleNamespace(descriptor=SimpleNamespace(has_message_passing=lambda:False))
     model.get_type_map=lambda:['H'];model.get_rcut=lambda:3.
     moves=[]
     monkeypatch.setattr(model,'to',lambda device:moves.append(device) or model)

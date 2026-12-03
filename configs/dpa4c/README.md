@@ -10,7 +10,7 @@ Use a **separate Python 3.12 environment** for the DPA4C-ER reference profile. F
 repository root:
 
 ```bash
-python -m pip install -c configs/dpa4c/constraints/toolkit-ops-041.txt '.[dpa4c]' ./plugins/dpa4c-er
+python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/dpa4c-er
 ```
 
 `plugins/dpa4c-er` is the DPA4C-ER model plugin shipped with ERStream (import
@@ -25,11 +25,10 @@ The DPA extra pins e3nn 0.6.0. The plugin does not import or declare e3nn direct
 but DeepMD-kit 3.2.0's `torch` extra requires e3nn >=0.5.9 (and its Torch descriptor
 registry includes e3nn users), so the upstream extra is used instead of assuming all
 transitive Torch dependencies are optional. This cannot be combined with MACE's e3nn
-0.4.4 pin. Do not use `--no-deps` to force a combined environment. DPA4C-ER with
-Toolkit-Ops 0.5.0 is not supported yet.
+0.4.4 pin. Do not use `--no-deps` to force a combined environment. DPA4C-ER uses Toolkit-Ops 0.5.0.
 
-`toolkit-ops-041.txt` pins direct dependencies; it is not a fully resolved transitive
-lock. CPU CI resolves the MACE (Toolkit-Ops 0.5.0) and DPA4C-ER (Toolkit-Ops 0.4.1)
+`toolkit-ops-050.txt` pins direct dependencies; it is not a fully resolved transitive
+lock. CPU CI resolves the MACE (Toolkit-Ops 0.5.0) and DPA4C-ER (Toolkit-Ops 0.5.0)
 profiles independently. Successful installation does not by itself validate
 execution, numerical fidelity or performance.
 

@@ -46,7 +46,7 @@ Supply model weights and structures separately. DPA4C accepts its own `dpa4c` se
 - Python 3.12 and PyTorch 2.11.0; the package pins Triton 3.6.0 and Warp 1.17.0.
 - NVIDIA CUDA GPUs for the execution workflows described here. Backend build profiles include NVIDIA B200 (`sm_100`) and RTX 5090 (`sm_120`); their DPA4C native builds require CUDA `nvcc` 12.8 or later and a CUDA major version matching PyTorch. A profile alone does not establish numerical qualification for every model or option.
 - MACE: `mace-torch==0.3.15`, `e3nn==0.4.4`, Toolkit-Ops 0.5.0, and the pinned `mace-er` source below.
-- DPA4C: DeepMD-kit 3.2.0, the DPA4C-ER plugin (`deepmd-lr` 0.1.0) from `plugins/dpa4c-er`, `e3nn==0.6.0`, and Toolkit-Ops 0.4.1.
+- DPA4C: DeepMD-kit 3.2.0, the DPA4C-ER plugin (`deepmd-lr` 0.1.0) from `plugins/dpa4c-er`, `e3nn==0.6.0`, and Toolkit-Ops 0.5.0.
 
 Use separate environments for MACE and DPA4C: their dependency pins conflict. The [dependency profiles](../configs/dpa4c/README.md) describe this separation.
 

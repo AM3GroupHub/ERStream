@@ -50,8 +50,7 @@ def lower_producer(source):
     source = once(source, 'if cap >= 2**31 or self.n_node >= 2**31:', 'if self.n_node >= 2**31:')
     source = once(source, 'int32 graph requires capacity and node count below 2**31',
         'segmented graph requires node count below 2**31')
-    source = once(source, 'self._wp_src = wp.from_torch(\n'
-        '            self.edge_index[0], dtype=wp.int32, requires_grad=False\n        )',
+    source = once(source, 'self._wp_src = _wp_view(self.edge_index[0], wp.int32)',
         'self._wp_src = edge_view(self.edge_index[0], wp.int32, return_ctype=False)')
     start = source.index('def _clear_guards(')
     end = source.index('\ndef _round_up(', start)

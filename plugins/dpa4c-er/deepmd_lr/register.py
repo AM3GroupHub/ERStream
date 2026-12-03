@@ -1,4 +1,6 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: MIT AND LGPL-3.0-or-later
+# Upstream code: MIT; see LICENSE.
+# ERStream modifications: LGPL-3.0-or-later; see LICENSE.ERStream.
 # Copyright (c) 2026 Xiaoyun Yu and ERStream contributors
 """Entry-point target: importing this module registers the plugin's types.
 
@@ -21,13 +23,15 @@ brings us here.
 
 from deepmd_lr import (  # schema args; `same_as`, EMA, compression, loss hooks
     argcheck,
+    bridging,
     compress,
     ema_default,
     loss,
     same_as,
 )
-from deepmd_lr.fitting import (  # registers the `charge` fitting head
+from deepmd_lr.fitting import (  # registers the `charge`, `multipole` heads
     charge,
+    multipole,
 )
 from deepmd_lr.model import (  # registers the `dp_lr` model type
     lr_model,
@@ -47,12 +51,17 @@ ema_default.install()
 # `get_geo_compress` never does for DPA4C. One boolean, see `compress.py`.
 compress.install()
 
+# `bridging_method` on a `dp_lr` model: upstream expands the key before it
+# dispatches on the model type, and would refuse ours.
+bridging.install()
+
 # `ener_lr`: upstream's loss factory is a fixed if/elif over its own types.
 loss.install()
 
 __all__ = [
     "argcheck",
     "charge",
+    "multipole",
     "compress",
     "ema_default",
     "loss",

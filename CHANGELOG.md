@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Bundled licenses.** Preserve upstream deepmd-lr's MIT notice in its `LICENSE` and
+  identify ERStream modifications as LGPL-3.0-or-later in NOTICE and package metadata.
+- **DPA4C CPU replay.** Refuse PME reciprocal caches on a different device before entering
+  Toolkit-Ops native kernels, and keep the CPU rank fixture on CPU on GPU hosts.
+
+- **DPA4C-ER.** Sync the bundled deepmd-lr plugin to upstream `64ac787`, retaining ERStream
+  execution adaptations and adding multipole, isolated/slab, ZBL, Hessian and shared DPA4 model support
+  in the plugin. The ERStream backend uses charge-only DPA4C models and Toolkit-Ops 0.5.0.
+
 - **Multi-head models.** Multi-head MACE models load in mixed precision with the default kernels when `head` is given.
 - **FP64 accuracy.** FP64 cuEquivariance results no longer lose accuracy when a mixed-precision model was loaded
   earlier in the same process. Mixed-precision results can change slightly, within FP32 rounding.

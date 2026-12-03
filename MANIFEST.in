@@ -1,6 +1,6 @@
 include NOTICE LICENSE COPYING
 recursive-include licenses *.txt
-recursive-include plugins/dpa4c-er *.py *.toml *.md LICENSE COPYING
+recursive-include plugins/dpa4c-er *.py *.toml *.md LICENSE COPYING LICENSE.ERStream
 recursive-include configs/dpa4c *.md *.txt
 prune plugins/dpa4c-er/**/__pycache__
 # The test suite and its fixtures, so that an sdist can run the CPU tests.

@@ -32,7 +32,7 @@ def canonical_identity_elision():
         edits={
             'self.destination_order = torch.arange(cap, dtype=torch.int32, device=dev)':
                 'self.destination_order = torch.empty(0, dtype=torch.int32, device=dev)',
-            '        torch.lt(self._arange, self.destination_row_ptr[-1], out=self.edge_mask)':
+            '        torch.lt(\n            self.destination_order, self.destination_row_ptr[-1], out=self.edge_mask\n        )':
                 '        from erstream.backends.dpa4c.runtime_ops.dpa4clr_graph_layout import update_prefix_mask\n'
                 '        update_prefix_mask(self.edge_mask, self.destination_row_ptr)',
         }

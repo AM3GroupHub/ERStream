@@ -19,7 +19,7 @@ evaluator:
     hardware_profile: rtx5090
     node_tile: 32768
     cell_bin_profile: rtx5090 # ERStream cell-bin ceiling (see docs/dpa4c-er.md).
-    toolkit_ops: 0.4.1
+    toolkit_ops: 0.5.0
     compress: 0.01
     charge_spin: [0, 1]
 run:

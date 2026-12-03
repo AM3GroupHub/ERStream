@@ -144,6 +144,8 @@ def lower_producer(source):
 ''')
     replace_method('_query', '''    def _query(self, pos: torch.Tensor, box: torch.Tensor) -> None:
         from erstream.backends.dpa4c.runtime_ops.dpa4clr_direct_csr import launch
+        if self._cell_changed:
+            raise ValueError("Direct CSR requires a fixed cell")
         with _torch_stream_scope(self.device):
             build_cell_list(pos, self.rcut, box, self._pbc, *self._cache)
             launch(self, pos, box, count_only=True)
@@ -169,7 +171,7 @@ def lower_producer(source):
             self._allocate_edges(_round_up(1.25 * self.capacity, 64, 64))
         self.resizes += 1
 ''')
-    start = source.index('        m = self.max_neighbors', source.index('    def search('))
+    start = source.index('        self._destination_rows()', source.index('    def search('))
     end = source.index('        mark("source")', start)
     source = source[:start] + '''        self._counts.copy_(self.num_neighbors)
         torch.cumsum(self._counts, 0, dtype=torch.int64, out=self.destination_row_ptr[1:])
@@ -185,6 +187,11 @@ def lower_producer(source):
         self.status[STATUS_EDGE_OVERFLOW:STATUS_EDGE_OVERFLOW+1] |= (
             (self.num_neighbors != self._counts).any().to(torch.int64).reshape(1))
 ''' + source[end:]
+    # Upstream split these stages out of search; direct CSR replaces all three.
+    for name in ('_destination_rows', '_fill', '_source_rows'):
+        if 'self.' + name + '(' in source:
+            raise ValueError('unexpected reader of retired graph stage: ' + name)
+        replace_method(name, '')
     return source
 
 

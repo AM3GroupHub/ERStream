@@ -21,7 +21,7 @@ class DPA4CConfig:
     cell_list_max_nbins: int | None = None
     cell_bin_profile: str | None = None
     cell_counter_budget_bytes: int | None = None
-    toolkit_ops: str = "0.4.1"
+    toolkit_ops: str = "0.5.0"
 
     def __post_init__(self):
         if self.cell_bin_profile is not None:
@@ -36,7 +36,7 @@ class DPA4CConfig:
             raise ValueError('cell-bin cap must be positive int32')
         if self.cell_counter_budget_bytes is not None and (type(self.cell_counter_budget_bytes) is not int or self.cell_counter_budget_bytes < 0):
             raise ValueError('invalid cell-counter byte budget')
-        if self.toolkit_ops not in ('0.4.1', '0.5.0'):
+        if self.toolkit_ops != '0.5.0':
             raise ValueError('unknown Toolkit-Ops profile')
         if type(self.node_tile) is not int or self.node_tile not in NODE_TILES:
             raise ValueError('node_tile must be 32768 or 65536; 128K is unsupported')

@@ -15,7 +15,7 @@ FIELDS = ('_targets', '_targets_long', '_node_counts', '_wp_centre')
 
 def lower_source(source):
     start = source.index('        if targets is not None:')
-    end = source.index('        self._density = density', start)
+    end = source.index('\n    def _box_for(', start)
     expected = """        if targets is not None:
             if targets.dtype != torch.int32 or targets.device != self.device:
                 raise ValueError("targets must be an int32 tensor on the list's device")
@@ -39,9 +39,7 @@ def lower_source(source):
 ''' + source[end:]
     replacements = {
         'self._node_counts = torch.zeros(n, dtype=torch.int32, device=dev)': 'self._node_counts = None',
-        '''        self._wp_centre = wp.from_torch(
-            self._targets, dtype=wp.int32, requires_grad=False
-        )''': '        self._wp_centre = None',
+        '        self._wp_centre = _wp_view(self._targets, wp.int32)': '        self._wp_centre = None',
     }
     for old, new in replacements.items():
         if source.count(old) != 1: raise ValueError('canonical node allocation contract changed')
