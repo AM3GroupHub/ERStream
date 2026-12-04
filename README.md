@@ -1,13 +1,13 @@
 <p align="center">
-  <img alt="ERStream" src="docs/assets/erstream-banner.png" width="820">
+  <img alt="ERStream" src="https://raw.githubusercontent.com/AM3GroupHub/ERStream/main/docs/assets/erstream-banner.png" width="820">
 </p>
 
 <h3 align="center">Charge-aware machine-learning molecular dynamics at device scale</h3>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: LGPL-3.0-or-later" src="https://img.shields.io/badge/license-LGPL--3.0--or--later-blue"></a>
-  <a href="docs/user-guide.md"><img alt="Documentation" src="https://img.shields.io/badge/docs-user%20guide-0A7BBB"></a>
-  <a href="CITATION.cff"><img alt="Cite ERStream" src="https://img.shields.io/badge/cite-CITATION.cff-6E5494"></a>
+  <a href="https://github.com/AM3GroupHub/ERStream/blob/main/LICENSE"><img alt="License: LGPL-3.0-or-later" src="https://img.shields.io/badge/license-LGPL--3.0--or--later-blue"></a>
+  <a href="https://github.com/AM3GroupHub/ERStream/blob/main/docs/user-guide.md"><img alt="Documentation" src="https://img.shields.io/badge/docs-user%20guide-0A7BBB"></a>
+  <a href="https://github.com/AM3GroupHub/ERStream/blob/main/CITATION.cff"><img alt="Cite ERStream" src="https://img.shields.io/badge/cite-CITATION.cff-6E5494"></a>
   <a href="https://github.com/AM3GroupHub/mace-er"><img alt="MACE-ER models: mace-er" src="https://img.shields.io/badge/MACE--ER-mace--er-181717?logo=github"></a>
   <a href="https://github.com/AM3GroupHub/deepmd-lr"><img alt="DPA4C-ER models: deepmd-lr" src="https://img.shields.io/badge/DPA4C--ER-deepmd--lr-181717?logo=github"></a>
   <a href="https://arxiv.org/abs/2611.37665"><img alt="arXiv: 2611.37665" src="https://img.shields.io/badge/arXiv-2611.37665-B31B1B?logo=arxiv&logoColor=white"></a>
@@ -16,9 +16,9 @@
 <p align="center">
   <a href="#installation">Installation</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="docs/user-guide.md">User guide</a> ·
-  <a href="docs/advanced-usage.md">Advanced usage</a> ·
-  <a href="docs/dpa4c-er.md">DPA4C-ER</a> ·
+  <a href="https://github.com/AM3GroupHub/ERStream/blob/main/docs/user-guide.md">User guide</a> ·
+  <a href="https://github.com/AM3GroupHub/ERStream/blob/main/docs/advanced-usage.md">Advanced usage</a> ·
+  <a href="https://github.com/AM3GroupHub/ERStream/blob/main/docs/dpa4c-er.md">DPA4C-ER</a> ·
   <a href="#citation">Citation</a>
 </p>
 
@@ -36,13 +36,13 @@ Tiles carry exact receptive-field halos, so results match a whole-system evaluat
 
 | | |
 |---|---|
-| **Models** | MACE-ER (one- and two-layer MACE with learned charges) via [mace-er](https://github.com/AM3GroupHub/mace-er); DPA4C-ER via the bundled DeePMD-kit plugin ([plugins/deepmd-lr](plugins/deepmd-lr)) |
+| **Models** | MACE-ER (one- and two-layer MACE with learned charges) via [mace-er](https://github.com/AM3GroupHub/mace-er); DPA4C-ER via the bundled DeePMD-kit plugin ([plugins/deepmd-lr](https://github.com/AM3GroupHub/ERStream/tree/main/plugins/deepmd-lr)) |
 | **Outputs every step** | energy, forces, stress/virial, learned charges, Z\*(pair) (all nine components) |
 | **Boundaries** | fully periodic (SPME), slab, isolated (free space); optional uniform external field |
 | **Dynamics** | NVE, NVT (Langevin, Nosé–Hoover chain), NPT/NPH (MTK), FIRE2 cell relaxation |
 | **Precision** | mixed by default (FP32 network; FP64 geometry, readouts, electrostatics and accumulation); FP64 for reference runs |
 | **Scaling** | automatic tile and memory planning, streamed topology for very large systems, single-node multi-GPU |
-| **Hardware** | NVIDIA GPUs with CUDA 13 |
+| **Hardware** | NVIDIA GPUs; MACE-ER with CUDA 13, DPA4C-ER with CUDA 12 (V100) or 12.8 and later (H100, RTX 5090, B200) |
 | **Interfaces** | Python API, ASE calculator, YAML command line (`erstream plan`, `erstream run`) |
 
 ## Installation
@@ -51,9 +51,7 @@ Run the following from a source checkout in a Python 3.12 environment. For MACE-
 
 ```bash
 python -m pip install 'git+https://github.com/AM3GroupHub/mace-er.git@d0403b1c7e2b416d946c7e5922b0272069f930ff'
-python -m pip install '.[mace,cueq]'
-# CUDA 13: install the matching cuEquivariance operations wheel.
-python -m pip install 'cuequivariance-ops-torch-cu13==0.12.0'
+python -m pip install '.[mace,cueq,cueq-cu13]'
 ```
 
 For DPA4C-ER, in a separate environment:
@@ -70,7 +68,7 @@ python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4]'
 ```
 
 ERStream's public `dpa4c` backend executes charge-only DPA4C-ER models.
-Then follow the [native build instructions](docs/dpa4c-er.md#native-builds) before using optimized DPA4C-ER execution. Only load trusted checkpoints: loading PyTorch checkpoints may execute code.
+Then follow the [native build instructions](https://github.com/AM3GroupHub/ERStream/blob/main/docs/dpa4c-er.md#native-builds) before using optimized DPA4C-ER execution. Only load trusted checkpoints: loading PyTorch checkpoints may execute code.
 
 ## Quick start
 
@@ -92,7 +90,7 @@ if __name__ == "__main__":
         ev.close()
 ```
 
-Or plan and run MD from a YAML file (see [examples](examples/)):
+Or plan and run MD from a YAML file (see [examples](https://github.com/AM3GroupHub/ERStream/tree/main/examples)):
 
 ```bash
 erstream plan config.yaml
@@ -105,11 +103,11 @@ Keep evaluator construction inside the `__main__` guard for multi-GPU scripts, w
 
 | Guide | Contents |
 |---|---|
-| [User guide](docs/user-guide.md) | how it works, supported models and features, configuration reference, precision, testing |
-| [Advanced usage](docs/advanced-usage.md) | performance options, tile shapes, slab boundaries and ASE, short-range models, Hessian-vector products, seed builder |
-| [Periodic virial and cell dynamics](docs/npt-virial.md) | stress conventions, NPT/NPH and cell relaxation |
-| [DPA4C-ER](docs/dpa4c-er.md) | installation, native builds, options, outputs, multi-GPU execution |
-| [Changelog](CHANGELOG.md) | release notes |
+| [User guide](https://github.com/AM3GroupHub/ERStream/blob/main/docs/user-guide.md) | how it works, supported models and features, configuration reference, precision, testing |
+| [Advanced usage](https://github.com/AM3GroupHub/ERStream/blob/main/docs/advanced-usage.md) | performance options, tile shapes, slab boundaries and ASE, short-range models, Hessian-vector products, seed builder |
+| [Periodic virial and cell dynamics](https://github.com/AM3GroupHub/ERStream/blob/main/docs/npt-virial.md) | stress conventions, NPT/NPH and cell relaxation |
+| [DPA4C-ER](https://github.com/AM3GroupHub/ERStream/blob/main/docs/dpa4c-er.md) | installation, native builds, options, outputs, multi-GPU execution |
+| [Changelog](https://github.com/AM3GroupHub/ERStream/blob/main/CHANGELOG.md) | release notes |
 
 ## Citation
 
@@ -127,14 +125,14 @@ If you use ERStream, please cite the [paper](https://arxiv.org/abs/2611.37665) a
 }
 ```
 
-Citation metadata for the software and the paper is in [CITATION.cff](CITATION.cff) (GitHub: *Cite this repository*).
+Citation metadata for the software and the paper is in [CITATION.cff](https://github.com/AM3GroupHub/ERStream/blob/main/CITATION.cff) (GitHub: *Cite this repository*).
 
 ## License
 
 ERStream code and its modifications to the bundled deepmd-lr plugin are LGPL-3.0-or-later.
 The distribution also retains Apache-2.0 components and upstream MIT deepmd-lr code
-(`LGPL-3.0-or-later AND Apache-2.0 AND MIT`). See [LICENSE](LICENSE), [COPYING](COPYING), [NOTICE](NOTICE) and [component licenses](licenses/).
+(`LGPL-3.0-or-later AND Apache-2.0 AND MIT`). See [LICENSE](https://github.com/AM3GroupHub/ERStream/blob/main/LICENSE), [COPYING](https://github.com/AM3GroupHub/ERStream/blob/main/COPYING), [NOTICE](https://github.com/AM3GroupHub/ERStream/blob/main/NOTICE) and [component licenses](https://github.com/AM3GroupHub/ERStream/tree/main/licenses).
 
 ## Contributing
 
-Contributions are welcome; see [CONTRIBUTING.md](.github/CONTRIBUTING.md). Report security issues as described in [SECURITY.md](.github/SECURITY.md).
+Contributions are welcome; see [CONTRIBUTING.md](https://github.com/AM3GroupHub/ERStream/blob/main/.github/CONTRIBUTING.md). Report security issues as described in [SECURITY.md](https://github.com/AM3GroupHub/ERStream/blob/main/.github/SECURITY.md).
