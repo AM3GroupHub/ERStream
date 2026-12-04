@@ -2,17 +2,21 @@
 
 ## Unreleased
 
+- **Global PyTorch state.** Loading a MACE-ER checkpoint no longer leaves the process default dtype at FP64 or
+  TF32 disabled; the previous settings are restored after loading. Results are unchanged.
+- **Device selection.** Radial-table and segment-reduction Triton kernels launch on the device of their inputs, so
+  a single-process run on a GPU other than the current one no longer launches on the wrong device.
+- **Resource planner.** A probe that fails with an error other than out-of-memory or a planner refusal is no longer
+  hidden behind the unmeasured fallback: the planner raises when no probe succeeds and warns otherwise.
 - **Bundled licenses.** Preserve upstream deepmd-lr's MIT notice in its `LICENSE` and
   identify ERStream modifications as LGPL-3.0-or-later in NOTICE and package metadata.
 - **DeePMD plugin.** The bundled plugin lives in `plugins/deepmd-lr`; the `dpa4` extra
   installs the pinned stack for DPA4-ER through its plugin interfaces.
 - **DPA4C CPU replay.** Refuse PME reciprocal caches on a different device before entering
   Toolkit-Ops native kernels, and keep the CPU rank fixture on CPU on GPU hosts.
-
 - **DPA4C-ER.** Sync the bundled deepmd-lr plugin to upstream `64ac787`, retaining ERStream
   execution adaptations and adding multipole, isolated/slab, ZBL, Hessian and shared DPA4 model support
   in the plugin. The ERStream backend uses charge-only DPA4C models and Toolkit-Ops 0.5.0.
-
 - **Multi-head models.** Multi-head MACE models load in mixed precision with the default kernels when `head` is given.
 - **FP64 accuracy.** FP64 cuEquivariance results no longer lose accuracy when a mixed-precision model was loaded
   earlier in the same process. Mixed-precision results can change slightly, within FP32 rounding.

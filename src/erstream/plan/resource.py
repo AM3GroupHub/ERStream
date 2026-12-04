@@ -380,6 +380,8 @@ def choose(report, *, planner='auto', key=None, measure=None, calls=3):
         if alternative is not None:
             shortlist.append(alternative)
         shortlist.extend(c for c in feasible if c not in shortlist)
+        from torch.cuda import OutOfMemoryError
+        errors = []
         for index, candidate in enumerate(shortlist):
             if index >= 3 and any('median_seconds' in t for t in report['probe_timings']):
                 break
@@ -393,15 +395,25 @@ def choose(report, *, planner='auto', key=None, measure=None, calls=3):
                 report['probe_timings'].append(dict(config=candidate, samples_seconds=samples,
                                                      median_seconds=statistics.median(samples), uncertain=uncertain))
             except Exception as exc:
-                report['probe_timings'].append(dict(config=candidate, error=str(exc),
-                    failure_kind='planner_refusal' if isinstance(exc,PlannerRefusal) else
-                    'oom' if any(tag in str(exc).lower() for tag in ('oom','out of memory')) else 'error'))
+                kind = ('planner_refusal' if isinstance(exc, PlannerRefusal) else
+                        'oom' if isinstance(exc, OutOfMemoryError)
+                        or any(tag in str(exc).lower() for tag in ('oom', 'out of memory')) else 'error')
+                if kind == 'error':
+                    errors.append(exc)
+                report['probe_timings'].append(dict(config=candidate, error=str(exc), failure_kind=kind))
         passed = [t for t in report['probe_timings'] if 'median_seconds' in t]
+        if errors:
+            # Not a capacity limit: a probe that crashed would crash the chosen run too.
+            message = f'{len(errors)} resource planner probe(s) failed with errors: {errors[0]!r}'
+            if not passed:
+                raise RuntimeError(message) from errors[0]
+            warnings.warn(message, RuntimeWarning, stacklevel=2)
+            report.setdefault('warnings', []).append(message)
         if not passed:
             if report['probe_timings'] and all(any(tag in t.get('error','').lower() for tag in ('oom', 'out of memory', 'memory limit')) for t in report['probe_timings']):
                 kind = ProbeOOM if any(t.get('failure_kind') == 'oom' for t in report['probe_timings']) else PlannerRefusal
                 raise kind('all memory-feasible grids failed executed memory probes: '+str(report['probe_timings'][-1]['error']))
-            message = 'all resource planner probes failed; using feasible model choice (unmeasured)'
+            message = 'all resource planner probes refused; using feasible model choice (unmeasured)'
             warnings.warn(message, RuntimeWarning, stacklevel=2)
             report.setdefault('warnings', []).append(message)
             report['probe_fallback'] = True
