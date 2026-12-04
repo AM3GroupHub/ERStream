@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Xiaoyun Yu and ERStream contributors
 """One writer per row/channel; stable serial additions, no degree cap.
 """
+from contextlib import nullcontext
 from math import prod
 
 import torch
@@ -46,8 +47,10 @@ def evaluate(values, plan, dtype, output):
         full = plan.offsets
     rows = len(plan.destinations) if seeded else plan.rows
     if rows and width:
-        _reduce[(rows, triton.cdiv(width, 32))](output, values, plan.order,
-            plan.destinations, plan.offsets, full, width, output.stride(0),
-            dtype == torch.float64, seeded, 32, num_warps=1,
-            enable_fp_fusion=False, enable_reflect_ftz=False)
+        # Triton launches on the current device; follow the inputs instead.
+        with torch.cuda.device(values.device) if values.is_cuda else nullcontext():
+            _reduce[(rows, triton.cdiv(width, 32))](output, values, plan.order,
+                plan.destinations, plan.offsets, full, width, output.stride(0),
+                dtype == torch.float64, seeded, 32, num_warps=1,
+                enable_fp_fusion=False, enable_reflect_ftz=False)
     return output

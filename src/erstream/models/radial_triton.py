@@ -8,6 +8,7 @@ low tables (split once per table, the same RN split as before), so per-element
 arithmetic is FP32 except the FP64 contraction of a VJP. No E*W coefficient
 gather, coordinate workspace or derivative buffer is materialized.
 """
+from contextlib import nullcontext
 import os
 
 import torch
@@ -157,11 +158,13 @@ def evaluate(radius, table, lo, hi, h, output, gradient=None, order=None):
     capturing = torch.cuda.is_current_stream_capturing()
     if capturing and signature not in _WARMED:
         raise RuntimeError('ERS_CUDA_GRAPHS: radial Triton signature was not warmed before capture')
-    _lookup[(triton.cdiv(len(radius), 4),)](
-        radius, high, low, gradient if reduce else radius, output, len(radius), radius.stride(0),
-        *strides, len(high), high.shape[2], lo, hi, h, order, reduce,
-        4, triton.next_power_of_2(high.shape[2]), num_warps=4,
-        enable_fp_fusion=False, enable_reflect_ftz=False, debug=_TRITON_DEBUG)
+    # Triton launches on the current device; follow the inputs instead.
+    with torch.cuda.device(radius.device) if radius.is_cuda else nullcontext():
+        _lookup[(triton.cdiv(len(radius), 4),)](
+            radius, high, low, gradient if reduce else radius, output, len(radius), radius.stride(0),
+            *strides, len(high), high.shape[2], lo, hi, h, order, reduce,
+            4, triton.next_power_of_2(high.shape[2]), num_warps=4,
+            enable_fp_fusion=False, enable_reflect_ftz=False, debug=_TRITON_DEBUG)
     if not capturing:
         _WARMED.add(signature)
     return output
