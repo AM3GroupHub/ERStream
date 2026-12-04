@@ -77,18 +77,14 @@ def _worker_impl(rank, cfg, inq, outq):
     if prof is not None:
         prof.bind(inq, {'get': 'control_queue_wait'})
         prof.bind(outq, {'put': 'result_queue_enqueue'})
-    scatter = _scatter if prof is None else prof.wrap('scatter_force_born', _scatter)
     comm = None
-    try:
-        model, eng = load_engine(cfg, dev)
-        rc = float(eng.get_rcut()); hops = int(getattr(eng, 'receptive_hops', None) or eng.num_interactions)
-        tl = TileSet(eng, rc, hops, cfg.get('prune', False), profile=prof, topology_backend=cfg.get('topology_backend', 'auto'), tile_grid=cfg.get('tile_grid'),
-                     bucket_policy=cfg.get('bucket_policy','legacy'),observe_tiles=cfg.get('observe_tiles',False), pair_schedule=cfg.get('pair_schedule', 'auto'), cuda_graphs=cfg.get('cuda_graphs'))
-        tl.slab_axis = cfg.get('slab_axis')
-        lookup = {int(z): i for i, z in enumerate(model.atomic_numbers)}
-        n = None; pending = []
-    except Exception:
-        raise
+    model, eng = load_engine(cfg, dev)
+    rc = float(eng.get_rcut()); hops = int(getattr(eng, 'receptive_hops', None) or eng.num_interactions)
+    tl = TileSet(eng, rc, hops, cfg.get('prune', False), profile=prof, topology_backend=cfg.get('topology_backend', 'auto'), tile_grid=cfg.get('tile_grid'),
+                 bucket_policy=cfg.get('bucket_policy','legacy'),observe_tiles=cfg.get('observe_tiles',False), pair_schedule=cfg.get('pair_schedule', 'auto'), cuda_graphs=cfg.get('cuda_graphs'))
+    tl.slab_axis = cfg.get('slab_axis')
+    lookup = {int(z): i for i, z in enumerate(model.atomic_numbers)}
+    n = None; pending = []
     if cfg.get('_nccl'):
         outq.put(('loaded', rank))
         from erstream.multigpu.comm import Comm

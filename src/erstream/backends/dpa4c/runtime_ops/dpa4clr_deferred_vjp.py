@@ -26,7 +26,7 @@ def energy_forward_lowering():
     from erstream.backends.dpa4c.runtime_ops import sto_tensor_fitting_v2 as tensor
     source = textwrap.dedent(inspect.getsource(tensor.energy_gradient))
     start = source.index('            for w, b, res, pre, wt in reversed(')
-    end = source.index('    return energy, descriptor', start)
+    source.index('    return energy, descriptor', start)  # fail closed if the upstream body changed
     lowered = source[:start] + '    return energy\n'
     lowered = once(lowered, 'def energy_gradient(', 'def energy_forward(')
     lowered = once(lowered, 'assert descriptor.dtype == torch.float32 and descriptor.is_contiguous()',

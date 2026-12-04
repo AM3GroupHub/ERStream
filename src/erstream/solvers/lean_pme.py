@@ -174,7 +174,6 @@ def _lean_single(positions, charges, cell, alpha, mesh, order, *, need_force, ne
     a = float(alpha)
     inv4a2 = 1.0 / (4.0 * a * a)
     rdt = mesh_dtype
-    cdt = torch.complex128 if rdt == torch.float64 else torch.complex64
     esz = torch.empty((), dtype=rdt).element_size()
 
     # single persistent buffer: padded real layout == complex half spectrum

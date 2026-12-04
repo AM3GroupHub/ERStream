@@ -29,9 +29,7 @@ def build_edges(r, rc):
     uniq, counts = torch.unique_consecutive(skey, return_counts=True)
     starts = torch.cumsum(counts, 0) - counts
     M = int(counts.max())
-    n = len(r)
     srcs, dsts = [], []
-    me = torch.arange(n, device=r.device)
     rc2 = rc * rc
     for dx in (-1, 0, 1):
         for dy in (-1, 0, 1):

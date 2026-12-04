@@ -54,15 +54,11 @@ def _worker_impl(rank, cfg, inq, outq):
     if prof is not None:
         prof.bind(inq, {'get': 'control_queue_wait'})
         prof.bind(outq, {'put': 'result_queue_enqueue'})
-    scatter = _scatter if prof is None else prof.wrap('scatter_force_born', _scatter)
     comm = None
-    try:
-        from erstream.models import ModelSpec
-        dev = torch.device(cfg['devices'][rank])
-        eng, metadata = ModelSpec(**cfg['spec']).load(dev)
-        helper = TiledIsolated(eng, metadata, tiles_per_axis=1, solver_kwargs=cfg.get("solver_kwargs"))
-    except Exception:
-        raise
+    from erstream.models import ModelSpec
+    dev = torch.device(cfg['devices'][rank])
+    eng, metadata = ModelSpec(**cfg['spec']).load(dev)
+    helper = TiledIsolated(eng, metadata, tiles_per_axis=1, solver_kwargs=cfg.get("solver_kwargs"))
     ts = TileSet(eng, helper.rc, helper.hops, cfg.get('prune', False), profile=prof, topology_backend=cfg.get('topology_backend', 'auto'), tile_grid=cfg.get('tile_grid'),
                      bucket_policy=cfg.get('bucket_policy','legacy'),observe_tiles=cfg.get('observe_tiles',False), pair_schedule=cfg.get('pair_schedule', 'auto'), cuda_graphs=cfg.get('cuda_graphs'))
     nt_all = None; n = None; pending = []
