@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 # Copyright (c) 2026 Xiaoyun Yu and ERStream contributors
 """One precision and checkpoint policy for the parent and every worker."""
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from importlib import import_module
 
@@ -47,7 +48,25 @@ def load_model(path, precision='mixed', cueq=None, device='cuda:0', head=None, k
     return engine, dict(metadata, model_family=family)
 
 
-def _load_mace(path, precision='mixed', cueq=True, device='cuda:0', head=None, kernels=None):
+@contextmanager
+def _fp64_without_tf32():
+    """Use FP64 defaults and IEEE matmuls while loading; restore the caller's settings afterwards."""
+    saved = (torch.get_default_dtype(), torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32)
+    torch.set_default_dtype(torch.float64)
+    torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = False
+    try:
+        yield
+    finally:
+        torch.set_default_dtype(saved[0])
+        torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32 = saved[1:]
+
+
+def _load_mace(*args, **kwargs):
+    with _fp64_without_tf32():
+        return _build_mace(*args, **kwargs)
+
+
+def _build_mace(path, precision='mixed', cueq=True, device='cuda:0', head=None, kernels=None):
     from erstream.compat import check_mace_er
     from erstream.compat.checkpoint import load_checkpoint
     from erstream.models.precision import (
@@ -62,9 +81,6 @@ def _load_mace(path, precision='mixed', cueq=True, device='cuda:0', head=None, k
     from mace_er.cueq import is_cueq, rebuild, to_cueq
     from mace_er.nvalchemi.model_api import EngineModel
 
-    torch.set_default_dtype(torch.float64)
-    torch.backends.cuda.matmul.allow_tf32 = False
-    torch.backends.cudnn.allow_tf32 = False
     model = load_checkpoint(str(path), device)
     stored_backbone = next(model.node_embedding.parameters()).dtype
     stored_counts = dtype_counts(model)
