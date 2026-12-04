@@ -8,6 +8,9 @@
   a single-process run on a GPU other than the current one no longer launches on the wrong device.
 - **Resource planner.** A probe that fails with an error other than out-of-memory or a planner refusal is no longer
   hidden behind the unmeasured fallback: the planner raises when no probe succeeds and warns otherwise.
+- **Packaging.** The `dpa4c` and `dpa4` extras no longer require `deepmd-lr` by name; install the plugin from
+  `plugins/deepmd-lr` as documented. The wheel ships the plugin's MIT license, and the version is defined once in
+  `erstream.__version__`.
 - **Bundled licenses.** Preserve upstream deepmd-lr's MIT notice in its `LICENSE` and
   identify ERStream modifications as LGPL-3.0-or-later in NOTICE and package metadata.
 - **DeePMD plugin.** The bundled plugin lives in `plugins/deepmd-lr`; the `dpa4` extra

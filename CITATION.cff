@@ -7,9 +7,11 @@ authors:
     given-names: Xiaoyun
 repository-code: "https://github.com/AM3GroupHub/ERStream"
 version: "0.1.0"
+date-released: "2026-11-30"
 license:
   - LGPL-3.0-or-later
   - Apache-2.0
+  - MIT
 preferred-citation:
   type: article
   title: "Scaling charge-aware machine learning molecular dynamics through memory-bounded GPU streaming"

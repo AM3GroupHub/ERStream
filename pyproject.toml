@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "erstream"
-version = "0.1.1.dev0"
+dynamic = ["version"]
 description = "Tiled single- and multi-GPU execution of long-range machine-learning interatomic potentials with learned charges"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "LGPL-3.0-or-later AND Apache-2.0 AND MIT"
-license-files = ["LICENSE", "COPYING", "NOTICE", "licenses/*"]
+license-files = ["LICENSE", "COPYING", "NOTICE", "licenses/*", "plugins/deepmd-lr/LICENSE"]
 authors = [{ name = "Xiaoyun Yu" }]
 keywords = [
     "machine-learning interatomic potentials", "long-range electrostatics", "molecular dynamics",
@@ -41,11 +41,12 @@ erstream = "erstream.cli:main"
 [project.optional-dependencies]
 # MACE remains the default model family; install erstream[mace] in its own environment.
 mace = ["mace-torch==0.3.15", "e3nn==0.4.4", "nvalchemi-toolkit-ops==0.5.0"]
-# DPA4C-ER reference profile. Install together with the DPA4C-ER plugin in plugins/deepmd-lr.
-dpa4c = ["deepmd-kit[torch]==3.2.0", "deepmd-lr==0.1.0", "e3nn==0.6.0",
+# DPA4C-ER reference profile. Install the DPA4C-ER plugin from plugins/deepmd-lr alongside;
+# it is not published on PyPI, so it is not listed as a requirement.
+dpa4c = ["deepmd-kit[torch]==3.2.0", "e3nn==0.6.0",
          "nvalchemi-toolkit-ops==0.5.0", "ase==3.29.0", "mpich==5.0.2"]
 # DPA4-ER uses the same pinned DeePMD-kit and deepmd-lr stack.
-dpa4 = ["deepmd-kit[torch]==3.2.0", "deepmd-lr==0.1.0", "e3nn==0.6.0",
+dpa4 = ["deepmd-kit[torch]==3.2.0", "e3nn==0.6.0",
         "nvalchemi-toolkit-ops==0.5.0", "ase==3.29.0", "mpich==5.0.2"]
 cueq = ["cuequivariance==0.12.0", "cuequivariance-torch==0.12.0"]
 cueq-cu13 = ["cuequivariance-ops-torch-cu13==0.12.0"]
@@ -56,6 +57,9 @@ Repository = "https://github.com/AM3GroupHub/ERStream"
 Documentation = "https://github.com/AM3GroupHub/ERStream/tree/main/docs"
 Changelog = "https://github.com/AM3GroupHub/ERStream/blob/main/CHANGELOG.md"
 Issues = "https://github.com/AM3GroupHub/ERStream/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "erstream.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
