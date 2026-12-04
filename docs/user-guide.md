@@ -94,10 +94,11 @@ Numerical tests compare tiled evaluation with whole-system FP64 evaluation, sing
 
 ## Testing
 
-Install test dependencies and run CPU tests:
+Install the MACE-ER stack with the test dependencies and run CPU tests:
 
 ```bash
-python -m pip install '.[dev]'
+python -m pip install 'git+https://github.com/AM3GroupHub/mace-er.git@d0403b1c7e2b416d946c7e5922b0272069f930ff'
+python -m pip install '.[mace,dev]'
 CUDA_VISIBLE_DEVICES= PYTHONPATH=src python -m pytest -q tests -m 'not gpu and not multi_gpu'
 ```
 

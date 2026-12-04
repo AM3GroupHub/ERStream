@@ -72,7 +72,7 @@ line-length = 120
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E9", "F63", "F7", "F82", "F401"]
+select = ["E9", "F63", "F7", "F82", "F401", "F841"]
 
 [tool.setuptools.package-data]
 "erstream.backends.dpa4c" = ["profiles/*.json", "compat/*.json", "source-manifest.json"]

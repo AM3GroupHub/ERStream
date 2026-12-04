@@ -591,6 +591,7 @@ def test_native_namespace_reuse_refuses_a_different_binary(monkeypatch,tmp_path)
 
 @pytest.mark.parametrize('filtered',[False,True])
 def test_checkpoint_capabilities_are_checked_on_cpu_before_device_move(tmp_path,monkeypatch,filtered):
+    pytest.importorskip('deepmd_lr')
     model=torch.nn.Linear(1,1)
     model.has_long_range=True;model.trained_charge_filter={'kind':'unsupported'} if filtered else None
     model.atomic_model=SimpleNamespace(descriptor=SimpleNamespace(has_message_passing=lambda:False))
