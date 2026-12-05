@@ -6,7 +6,7 @@ The engine partitions each force call at the global electrostatic solve. Tiles o
 the solve, on one GPU or spread over the GPUs of one node, and only per-atom scalars cross the partition.
 """
 
-__version__ = "0.1.1.dev0"
+__version__ = "0.1.1"
 
 from .evaluator import build_evaluator
 
