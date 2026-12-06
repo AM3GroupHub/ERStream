@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 (2026-12-06)
+
+- **Packaging.** The optional extras are limited to the supported `mace`, `dpa4c`, `cueq` and `cueq-cu13`
+  profiles; package and plugin descriptions match the models the public backends execute.
+
 ## 0.1.1 (2026-12-05)
 
 - **Global PyTorch state.** Loading a MACE-ER checkpoint no longer leaves the process default dtype at FP64 or
