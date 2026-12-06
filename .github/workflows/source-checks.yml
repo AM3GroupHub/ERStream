@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        family: [mace, dpa4c, dpa4]
+        family: [mace, dpa4c]
     env:
       CUDA_VISIBLE_DEVICES: ''
     steps:

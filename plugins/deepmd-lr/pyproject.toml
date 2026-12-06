@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "deepmd-lr"
 version = "0.1.0"
-description = "DPA4C-ER and DPA4-ER model plugin for DeePMD-kit, shipped with ERStream"
+description = "DPA4C-ER model plugin for DeePMD-kit, shipped with ERStream"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 license = "MIT AND LGPL-3.0-or-later"
