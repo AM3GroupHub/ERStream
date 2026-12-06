@@ -1,6 +1,6 @@
 # deepmd-lr model plugin
 
-This directory bundles the deepmd-lr plugin for DPA4C-ER and DPA4-ER models. It is maintained
+This directory bundles the deepmd-lr plugin for DPA4C-ER models. It is maintained
 and released with ERStream; upstream code and ERStream modifications retain the
 licenses described below.
 
@@ -11,11 +11,10 @@ adaptations retained. Toolkit-Ops 0.5.0 is the supported dependency profile.
 ## What it provides
 
 - The `deepmd_lr` Python package: a DeePMD-kit 3.2.0 `pt_expt` plugin that
-  registers DPA4C-ER and DPA4-ER models with learned charge, dipole and quadrupole
+  registers DPA4C-ER models with learned charge, dipole and quadrupole
   heads, periodic PME and isolated/slab electrostatics, ZBL, Born effective
-  charges, Hessian rows, shared DPA4 branches, and training/compression hooks.
-  ERStream's public backend executes charge-only DPA4C-ER models. DPA4-ER
-  uses the `deepmd_lr` plugin interfaces.
+  charges, Hessian rows, and training/compression hooks.
+  ERStream's public backend executes charge-only DPA4C-ER models.
 - An ASE calculator (`deepmd_lr.ase`) and the partitioned Toolkit-Ops evaluator
   (`deepmd_lr.nvalchemi`) that ERStream's DPA4C backend drives.
 - `scripts/graft_short_range.py`, which builds a long-range starting checkpoint
@@ -39,9 +38,6 @@ ERStream checks the installed plugin against the per-file hashes recorded in
 `src/erstream/backends/dpa4c/source-manifest.json` before loading a model, and
 refuses a plugin whose source differs. See `configs/dpa4c/README.md` for the dependency
 profile.
-
-The `dpa4` extra selects the same dependency stack for DPA4-ER. Replace
-`.[dpa4c]` with `.[dpa4]` in the command above.
 
 ## Tests
 
