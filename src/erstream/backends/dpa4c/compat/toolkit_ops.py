@@ -19,7 +19,7 @@ def registry():
     return json.loads(file_identity.read_text(REGISTRY))
 
 
-def profile_identity(version='0.5.0'):
+def profile_identity(version='0.6.0'):
     data = registry()
     if version not in data['profiles']:
         raise ValueError('unknown Toolkit-Ops profile')
@@ -36,7 +36,7 @@ def verify_sources(version, root, *, for_execution=False):
         if path.is_symlink() or not path.is_file() or file_identity.sha256(path) != expected:
             raise ValueError('unknown Toolkit-Ops producer source: ' + name)
     return {'version': version, 'source_identity': profile_identity(version),
-            'numerical_qualification': 'pending', 'execution_support': version == '0.5.0'}
+            'numerical_qualification': 'pending', 'execution_support': version == '0.6.0'}
 
 
 _DISTRIBUTIONS = {}
@@ -78,7 +78,7 @@ def installed_version(name):
     return distribution.version
 
 
-def require_installed(version='0.5.0'):
+def require_installed(version='0.6.0'):
     actual = installed_version('nvalchemi-toolkit-ops')
     if actual != version:
         raise ValueError('Toolkit-Ops installed/profile mismatch: ' + actual + ' versus ' + version)
@@ -88,7 +88,7 @@ def require_installed(version='0.5.0'):
     return verify_sources(version, next(iter(spec.submodule_search_locations)), for_execution=True)
 
 
-def eligibility_reason(version='0.5.0', expected_identity=None):
+def eligibility_reason(version='0.6.0', expected_identity=None):
     try:
         result = require_installed(version)
         if expected_identity is not None and expected_identity != result['source_identity']:
@@ -101,7 +101,7 @@ def eligibility_reason(version='0.5.0', expected_identity=None):
 def producer_source(function, name):
     """Read the actual unwrapped definition and allow only pinned ASTs/decorators.
 
-    Preserve 0.5.0 stream decorators. Decorators
+    Preserve 0.6.0 stream decorators. Decorators
     stay in the source compiled by the lowering; globals come from unwrap().
     """
     original = inspect.unwrap(function)

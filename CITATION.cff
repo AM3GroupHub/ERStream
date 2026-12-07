@@ -38,4 +38,4 @@ references:
   - type: software
     title: NVIDIA ALCHEMI Toolkit-Ops
     repository-code: "https://github.com/NVIDIA/nvalchemi-toolkit-ops"
-    version: "0.5.0"
+    version: "0.6.0"

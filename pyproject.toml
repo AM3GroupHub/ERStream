@@ -40,11 +40,11 @@ erstream = "erstream.cli:main"
 
 [project.optional-dependencies]
 # MACE remains the default model family; install erstream[mace] in its own environment.
-mace = ["mace-torch==0.3.15", "e3nn==0.4.4", "nvalchemi-toolkit-ops==0.5.0"]
+mace = ["mace-torch==0.3.15", "e3nn==0.4.4", "nvalchemi-toolkit-ops==0.6.0"]
 # DPA4C-ER reference profile. Install the DPA4C-ER plugin from plugins/deepmd-lr alongside;
 # it is not published on PyPI, so it is not listed as a requirement.
 dpa4c = ["deepmd-kit[torch]==3.2.0", "e3nn==0.6.0",
-         "nvalchemi-toolkit-ops==0.5.0", "ase==3.29.0", "mpich==5.0.2"]
+         "nvalchemi-toolkit-ops==0.6.0", "ase==3.29.0", "mpich==5.0.2"]
 cueq = ["cuequivariance==0.12.0", "cuequivariance-torch==0.12.0"]
 cueq-cu13 = ["cuequivariance-ops-torch-cu13==0.12.0"]
 dev = ["pytest>=8,<10", "ruff>=0.6"]
