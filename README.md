@@ -47,14 +47,23 @@ Tiles carry exact receptive-field halos, so results match a whole-system evaluat
 
 ## Installation
 
-Run the following from a source checkout in a Python 3.12 environment. For MACE-ER:
+ERStream requires Python 3.12. MACE-ER installs from [PyPI](https://pypi.org/project/erstream/) and runs with CUDA 13 (the `cueq-cu13` extra and the PyTorch 2.11 CUDA 13 wheels). The pinned `mace-er` source is not on PyPI; install it first:
+
+```bash
+python -m pip install 'git+https://github.com/AM3GroupHub/mace-er.git@d0403b1c7e2b416d946c7e5922b0272069f930ff'
+python -m pip install 'erstream[mace,cueq,cueq-cu13]==0.1.2'
+```
+
+### From source
+
+For MACE-ER, from a source checkout:
 
 ```bash
 python -m pip install 'git+https://github.com/AM3GroupHub/mace-er.git@d0403b1c7e2b416d946c7e5922b0272069f930ff'
 python -m pip install '.[mace,cueq,cueq-cu13]'
 ```
 
-For DPA4C-ER, in a separate environment:
+DPA4C-ER still requires a source checkout: its plugin ([plugins/deepmd-lr](https://github.com/AM3GroupHub/ERStream/tree/main/plugins/deepmd-lr)) is not published on PyPI, the dependency constraints live in `configs/dpa4c`, and the native operators are built from the checkout. In a separate environment, from the repository root:
 
 ```bash
 python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/deepmd-lr
