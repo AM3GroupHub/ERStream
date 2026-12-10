@@ -130,6 +130,21 @@ def resource_root():
     return root
 
 
+BYTECODE_SUFFIXES = ('.pyc', '.pyo')
+
+
+def is_bytecode_cache(relative):
+    """Interpreter bytecode cache, e.g. written when pip byte-compiles an install.
+
+    Only files directly inside a ``__pycache__`` directory qualify; Python never
+    imports those without their source. Sourceless bytecode beside a source file
+    can be imported, so it is still reported as an unlisted file.
+    """
+    parts = PurePosixPath(relative).parts
+    return (len(parts) >= 2 and parts[-2] == '__pycache__'
+            and parts[-1].endswith(BYTECODE_SUFFIXES))
+
+
 def verify_resources(root=None):
     root = Path(root) if root is not None else resource_root()
     manifest_path = contained(root, 'resource-manifest.json')
@@ -141,8 +156,12 @@ def verify_resources(root=None):
     if any(p.is_symlink() for p in paths):
         raise ValueError('resource symlink is forbidden')
     actual = {p.relative_to(root).as_posix() for p in paths if p.is_file()}
-    if actual != set(expected) | {'resource-manifest.json'}:
-        raise ValueError('resource tree has missing or unlisted files')
+    actual = {name for name in actual if not is_bytecode_cache(name)}
+    wanted = set(expected) | {'resource-manifest.json'}
+    if actual != wanted:
+        missing, unlisted = sorted(wanted - actual), sorted(actual - wanted)
+        raise ValueError('resource tree has missing or unlisted files: '
+                         f'missing={missing[:5]} unlisted={unlisted[:5]}')
     for name, digest in expected.items():
         if not allowed_resource(name):
             raise ValueError('forbidden resource type or location')
