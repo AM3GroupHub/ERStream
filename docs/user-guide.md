@@ -50,6 +50,17 @@ Supply model weights and structures separately. DPA4C accepts its own `dpa4c` se
 
 Use separate environments for MACE and DPA4C: their dependency pins conflict. The [dependency profiles](../configs/dpa4c/README.md) describe this separation.
 
+## Installation
+
+The MACE-ER stack installs from PyPI; the pinned `mace-er` source is not on PyPI, so install it first:
+
+```bash
+python -m pip install 'git+https://github.com/AM3GroupHub/mace-er.git@d0403b1c7e2b416d946c7e5922b0272069f930ff'
+python -m pip install 'erstream[mace,cueq,cueq-cu13]==0.1.2'
+```
+
+From a source checkout, replace the second command with `python -m pip install '.[mace,cueq,cueq-cu13]'`. DPA4C-ER requires a source checkout: the `deepmd-lr` plugin is not on PyPI, and the constraints and native operator sources ship with the repository ([DPA4C-ER installation](dpa4c-er.md#installation)). The test suite also runs from a checkout ([Testing](#testing)).
+
 ## Configuration reference
 
 Unless marked otherwise, options below belong to Python `build_evaluator` arguments or the YAML `evaluator` mapping and describe MACE defaults. Unknown YAML keys are rejected. DPA4C defaults and restrictions are separate.
