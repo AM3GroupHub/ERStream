@@ -1,19 +1,19 @@
 {
   "schema": "erstream-dpa4c-toolkit-producers-v1",
   "profiles": {
-    "0.5.0": {
-      "version": "0.5.0",
+    "0.6.0": {
+      "version": "0.6.0",
       "execution_qualified": false,
       "support": "supported execution profile; independent numerical qualification required",
       "files": {
-        "interactions/electrostatics/_factory_common.py": "da4de312997515e10002487e212017f2e6306bd2f37ef480d6268a27d3bafde7",
+        "interactions/electrostatics/_factory_common.py": "e6f708d712819723c3f15b4f32637096fac665943da39c69b2b28d81d0af4326",
         "interactions/electrostatics/pme_factory.py": "574af2e456d6ba2b954f22125a1620c4bf131ccc800ed190373b98481ddb8264",
         "interactions/electrostatics/pme_kernels.py": "807648167c1f44828e1743ce4bde1ec68572ffc7377d1b2205b857b2cb70dc8a",
         "math/spline.py": "3da41a9654d496e17552254ade870b41485a4ff11af0796d4aac2a9626be053d",
         "neighbors/cell_list/kernels.py": "22bd9eb9bb344704983eac1996da21abb27db28fca00c6831af78553cc72acdc",
         "neighbors/cell_list/launchers.py": "eff61157a14adaa77d10535a2aa48023f150777c5e7b0a5e336692071ceda027",
         "neighbors/neighbor_utils.py": "0ff341b288786e648ed118b0fbf1454a3971d06308258e37638e449e1de9ea4d",
-        "torch/_warp_op_helpers.py": "d3a42473f11e6b910226c643799a46cc9dc419b608e36708b11af3cf9eb5d5b0",
+        "torch/_warp_op_helpers.py": "560883283eb2b495f2a74d1ecbcff4539de5415c35cc0e54cbbd3a5fd24187f5",
         "torch/interactions/electrostatics/pme.py": "c13ae1759faa108a24029fa1c845da7114e084369d59ee0b1b0fdd21dc6c764c",
         "torch/neighbors/cell_list.py": "345ad5942ea9ca773480883a4db9241e4710773ea18b0282a1de8540ddfa8642",
         "torch/neighbors/neighbor_utils.py": "10c4ad10750d0050bafc5b19e34b4e55adc2c33edeb8104644f7eee19fd59a4c",
@@ -57,5 +57,5 @@
     }
   },
   "backend_neighbor_sha256": "76e3d157e67c96f61c12618eafa8fadedce46e0256ad6ac4c953e3f696898641",
-  "head_primer_sha256": "ddddb7c79c2bed08ccff3ad408117c0a489ef093554e402c5c01a06c5ba6c632"
+  "head_primer_sha256": "aee7b8ff8107ec03c78ae15f032723fbad5844c80351a95ec5f6e1daf01baf96"
 }

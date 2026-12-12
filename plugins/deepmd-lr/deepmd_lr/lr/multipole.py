@@ -24,8 +24,8 @@ second moment, its energy in a potential :math:`\tfrac12 Q:\nabla\nabla\phi`.
 With no dipole and no quadrupole this is the charge term, number for number.
 
 ``ewald`` sums explicit k-vectors; ``pme`` uses nvalchemiops' multipole mesh
-sum with a finer mesh (:func:`multipole_mesh`). We supply the charge term's
-k-grid to correct nvalchemiops 0.5.0's inverse-cell transpose in tilted cells.
+sum with a finer mesh (:func:`multipole_mesh`). Fixed-cell runs can reuse the
+charge term's k-grid. Differentiable cells use the upstream triclinic grid.
 Slabs add :func:`slab_multipole_correction`; isolated systems use the pair
 sum in :mod:`deepmd_lr.lr.multipole_pairs`. See ``docs/multipoles.md`` for
 mesh convergence measurements and configuration.
@@ -40,11 +40,9 @@ import torch
 from deepmd.dpmodel.modifier.dipole_charge import (
     ELECTROSTATIC_CONVERSION,
 )
-from nvalchemiops.torch.interactions.electrostatics._multipole_moments import (
-    pack_multipole_moments,
-)
-from nvalchemiops.torch.interactions.electrostatics.multipole_electrostatics import (
+from nvalchemiops.torch.interactions.electrostatics import (
     multipole_reciprocal_space_energy,
+    pack_multipole_moments,
 )
 from nvalchemiops.torch.interactions.electrostatics.pme_multipole import (
     multipole_pme_reciprocal_space,
@@ -261,7 +259,7 @@ class MultipoleLongRangeEnergy(LongRangeEnergy):
         width = 1.0 / (2.0 * self.alpha)
         sigma = _BASIS_SHARE * width
         split = 1.0 / (2.0 * math.sqrt(width**2 - sigma**2))
-        cached = self._k_cache
+        cached = None if cell.requires_grad else self._k_cache
         energies = []
         for frame in range(nf):
             q = charge[frame].to(torch.float64)
@@ -273,10 +271,6 @@ class MultipoleLongRangeEnergy(LongRangeEnergy):
             background = math.pi / (2.0 * self.alpha**2) * q * q.sum() / volume
             if self.method == "pme":
                 one = cell[frame : frame + 1]
-                if cached is None:
-                    k_squared = self._k_vectors_for(one.to(torch.float64))[1]
-                else:
-                    k_squared = cached[1]
                 # Minus the self terms already, and minus a background taken
                 # at the routine's own share of the width: that one is put
                 # back and this term's subtracted.
@@ -288,7 +282,7 @@ class MultipoleLongRangeEnergy(LongRangeEnergy):
                     alpha=split,
                     mesh_dimensions=self._mesh(one),
                     spline_order=self.spline_order,
-                    k_squared=k_squared,
+                    k_squared=None if cached is None else cached[1],
                 )
                 theirs = background * (self.alpha / split) ** 2
                 energy = energy + ELECTROSTATIC_CONVERSION * (theirs - background)

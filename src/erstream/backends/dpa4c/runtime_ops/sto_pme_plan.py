@@ -78,13 +78,13 @@ def lower_lifetimes(original, output):
         assert (len(found) == 2 if first else len(found) == 1), name
         return found[0]
 
-    # Toolkit-Ops 0.5.0 explicitly retires these buffers before our reschedule.
+    # Toolkit-Ops 0.6.0 explicitly retires these buffers before our reschedule.
     # Remove only its exact known last-use statements before relocating them.
     releases = [n for n in body if isinstance(n, ast.Delete)
                 and ast.unparse(n) in ("del mesh_grid", "del mesh_fft")]
     conditional_releases = [n for n in body if isinstance(n, ast.If)
                 and ast.unparse(n.test) == "not need_virial_output"]
-    assert profile == '0.5.0', "unsupported Toolkit-Ops producer"
+    assert profile == '0.6.0', "unsupported Toolkit-Ops producer"
     assert len(releases) == 2, "unexpected Toolkit-Ops lifetime source"
     assert len(conditional_releases) == 1 and not conditional_releases[0].orelse
     assert len(conditional_releases[0].body) == 1
@@ -125,7 +125,7 @@ _active_head_primer = None
 
 
 @contextmanager
-def pme_plan(output, *, prime=False, lifetimes=False, spectral=False, prime_heads=False, toolkit_ops="0.5.0"):
+def pme_plan(output, *, prime=False, lifetimes=False, spectral=False, prime_heads=False, toolkit_ops="0.6.0"):
     global _active_head_primer
     require_installed(toolkit_ops)
     from deepmd_lr.nvalchemi.evaluator import DistributedEvaluator

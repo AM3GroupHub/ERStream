@@ -66,7 +66,7 @@ python -m pip install '.[mace,cueq,cueq-cu13]'
 DPA4C-ER still requires a source checkout: its plugin ([plugins/deepmd-lr](https://github.com/AM3GroupHub/ERStream/tree/main/plugins/deepmd-lr)) is not published on PyPI, the dependency constraints live in `configs/dpa4c`, and the native operators are built from the checkout. In a separate environment, from the repository root:
 
 ```bash
-python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/deepmd-lr
+python -m pip install -c configs/dpa4c/constraints/toolkit-ops-060.txt '.[dpa4c]' ./plugins/deepmd-lr
 ```
 
 ERStream's public `dpa4c` backend executes charge-only DPA4C-ER models.
