@@ -2,8 +2,8 @@
 # Copyright (c) 2026 Xiaoyun Yu and ERStream contributors
 """The one mace-er source ERStream is qualified against.
 
-mace-er keeps version 0.0.1 across commits, so the pin is a set of file hashes of AM3GroupHub/mace-er at commit
-d0403b1. ERStream replaces a few mace-er internals at run time (owner-pruned forward, PME reciprocal sum); those
+mace-er versions do not identify its source, so the pin is a set of file hashes of AM3GroupHub/mace-er at commit
+a69c08b. ERStream replaces a few mace-er internals at run time (owner-pruned forward, PME reciprocal sum); those
 replacements are exact only for this source, so any other source is refused unless the caller opts out explicitly.
 """
 
@@ -12,12 +12,12 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-MACE_ER_COMMIT = "d0403b1c7e2b416d946c7e5922b0272069f930ff"
+MACE_ER_COMMIT = "a69c08bd1cafe5ae0ad1a41d6cf40a3cbfbd5c2c"
 
 #: sha256 of the mace-er files whose internals ERStream relies on, at MACE_ER_COMMIT.
 MACE_ER_FILES = {
-    "__init__.py": "fb3d47e38bcfa30a0df994081377a899d484ac18768f0bcfd7328e73687cfe2a",
-    "lr/term.py": "996161818bb6f86f8a513f732970e202818b9293f269b5cd433464306fc6420f",
+    "__init__.py": "af01dce9413ef4c32e6a8edc047e95dc15707d43b07292b056cbfe008d9dd295",
+    "lr/term.py": "261572a9f82ed4c4e75fd43b48f47d4657e6d311e819eeb56a1cda7677b0d428",
     "lr/system.py": "763ca73e686697008d107fe13b407cb2de229f205656f27e727a054bb2f517e1",
     "model/graph.py": "9ea3cea089c57e58aa66e5318fa7fd0f5958b9badc333da5f4b9f105861c406a",
     "model/lr_model.py": "00d44186ef8642b31971e559e9bdec01e22cec610fadf98da4a4ee39f3125aa5",

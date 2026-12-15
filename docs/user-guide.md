@@ -55,7 +55,7 @@ Use separate environments for MACE and DPA4C: their dependency pins conflict. Th
 The MACE-ER stack installs from PyPI; the pinned `mace-er` source is not on PyPI, so install it first:
 
 ```bash
-python -m pip install 'git+https://github.com/AM3GroupHub/mace-er.git@d0403b1c7e2b416d946c7e5922b0272069f930ff'
+python -m pip install 'git+https://github.com/AM3GroupHub/mace-er.git@a69c08bd1cafe5ae0ad1a41d6cf40a3cbfbd5c2c'
 python -m pip install 'erstream[mace,cueq,cueq-cu13]==0.1.2'
 ```
 
@@ -84,7 +84,7 @@ Unless marked otherwise, options below belong to Python `build_evaluator` argume
 | `efield` | `None`; finite `[Ex, Ey, Ez]` in eV/angstrom/e. Adds pair-response field forces; reported energies remain field-free. Field stress and DPA4C multi-GPU fields are unsupported. |
 | Total charge | YAML top-level `total_charge`, or Python `atoms.info['total_charge']` (alias `charge`); default 0. DPA4C `charge_spin` defaults to `[Q, 1]`; explicit Q must agree with the structure. |
 | Boundaries | Input `atoms.pbc` (YAML top-level `pbc` override): all true selects SPME; all false selects isolated MACE electrostatics. Two periodic axes use the restricted MACE slab path; wires are refused. DPA4C requires all true. |
-| `mesh_policy` / `mesh_spacing` / `spline_order` | MACE periodic: `auto` / `None` / `6`. `auto` resolves the checkpoint's own PME mesh for the cell (mace-er d0403b1 rule, as the mace-er calculator: trained `mesh_spacing`, else per axis `max(trained mesh_dimensions, ceil(2 alpha L))`, else spacing `min(1 A, 1/(2 alpha))`), rounded up to 7-smooth sizes. An explicit `mesh_spacing` (e.g. `60/144`, the 0.1 default) selects a fixed spacing; `{'reference_cell': h0}` scales the mesh trained for cell `h0`. Slabs keep `60/144` unless given. The resolved policy is in `ev.plan['mesh_policy']`. |
+| `mesh_policy` / `mesh_spacing` / `spline_order` | MACE periodic: `auto` / `None` / `6`. `auto` resolves the checkpoint's own PME mesh for the cell (mace-er a69c08b rule, as the mace-er calculator: trained `mesh_spacing`, else per axis `max(trained mesh_dimensions, ceil(2 alpha L))`, else spacing `min(1 A, 1/(2 alpha))`), rounded up to 7-smooth sizes. An explicit `mesh_spacing` (e.g. `60/144`, the 0.1 default) selects a fixed spacing; `{'reference_cell': h0}` scales the mesh trained for cell `h0`. Slabs keep `60/144` unless given. The resolved policy is in `ev.plan['mesh_policy']`. |
 | `execution_schedule` | `auto`: `compact` when every condition holds (MACE long-range model, fully periodic cell, one device, no electric field, unfiltered charges, mixed or FP64 precision, no CUDA graphs, no term reporting), else `general`. Compact evaluates the SPME energy, forces, dE/dq and virial from the half spectrum in one pass (virial before the inverse FFT) and writes forces and Z*(pair) into donated output storage: energy, forces, charges and Z*(pair) are identical to `general`, the virial agrees to FP64 round-off. The PME mesh is fixed for a run under every `mesh_policy`, as compact requires. The plan records `execution_schedule`, `requested_execution_schedule` and `execution_schedule_reason`. Explicit `general` or `compact` are kept (compact refuses unsupported boundaries, fields and devices). |
 | `topology` | `stored`: every tile's rc+skin halo graph stays on the device between steps. `stream` (single device, either execution schedule and Z*(pair) method): only owner partitions persist and each tile is rebuilt per pass at the exact cutoff; about 0.3 kB/atom instead of 2-2.7 kB/atom resident on water. |
 | `pme_chunk_bytes` | `None` (2 GiB, or `LEAN_PME_CHUNK_GIB`); bounds the single-device periodic PME temporaries per chunk under both execution schedules (the FP64 mesh buffer itself is unaffected). |
@@ -107,7 +107,7 @@ Numerical tests compare tiled evaluation with whole-system FP64 evaluation, sing
 Install the MACE-ER stack with the test dependencies and run CPU tests:
 
 ```bash
-python -m pip install 'git+https://github.com/AM3GroupHub/mace-er.git@d0403b1c7e2b416d946c7e5922b0272069f930ff'
+python -m pip install 'git+https://github.com/AM3GroupHub/mace-er.git@a69c08bd1cafe5ae0ad1a41d6cf40a3cbfbd5c2c'
 python -m pip install '.[mace,dev]'
 CUDA_VISIBLE_DEVICES= PYTHONPATH=src python -m pytest -q tests -m 'not gpu and not multi_gpu'
 ```

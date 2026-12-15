@@ -5,7 +5,7 @@ import numpy as np
 import torch
 
 
-# Identical to mace-er d0403b1, mace_er/fitting/charge.py (LGPL-3.0-or-later).
+# Identical to mace-er a69c08b, mace_er/fitting/charge.py (LGPL-3.0-or-later).
 # Keep DPA sessions independent of optional MACE imports.
 PAULING_ELECTRONEGATIVITY = {
     1: 2.20,

@@ -50,7 +50,7 @@ Tiles carry exact receptive-field halos, so results match a whole-system evaluat
 ERStream requires Python 3.12. MACE-ER installs from [PyPI](https://pypi.org/project/erstream/) and runs with CUDA 13 (the `cueq-cu13` extra and the PyTorch 2.11 CUDA 13 wheels). The pinned `mace-er` source is not on PyPI; install it first:
 
 ```bash
-python -m pip install 'git+https://github.com/AM3GroupHub/mace-er.git@d0403b1c7e2b416d946c7e5922b0272069f930ff'
+python -m pip install 'git+https://github.com/AM3GroupHub/mace-er.git@a69c08bd1cafe5ae0ad1a41d6cf40a3cbfbd5c2c'
 python -m pip install 'erstream[mace,cueq,cueq-cu13]==0.1.2'
 ```
 
@@ -59,7 +59,7 @@ python -m pip install 'erstream[mace,cueq,cueq-cu13]==0.1.2'
 For MACE-ER, from a source checkout:
 
 ```bash
-python -m pip install 'git+https://github.com/AM3GroupHub/mace-er.git@d0403b1c7e2b416d946c7e5922b0272069f930ff'
+python -m pip install 'git+https://github.com/AM3GroupHub/mace-er.git@a69c08bd1cafe5ae0ad1a41d6cf40a3cbfbd5c2c'
 python -m pip install '.[mace,cueq,cueq-cu13]'
 ```
 
