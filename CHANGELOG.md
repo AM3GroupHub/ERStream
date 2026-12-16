@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Toolkit-Ops.** The MACE and DPA4C profiles and bundled DeePMD plugin use Toolkit-Ops 0.6.0.
+  The plugin uses the upstream triclinic multipole PME grid and picks up the corrected
+  compiled multipole PME gradients and FIRE2 step updates.
+- **mace-er pin.** The MACE profile is qualified against mace-er a69c08b, the first commit that accepts
+  Toolkit-Ops 0.6. The two pinned files that changed differ only in version strings; results are unchanged.
+
 ## 0.1.2 (2026-12-06)
 
 - **Packaging.** The optional extras are limited to the supported `mace`, `dpa4c`, `cueq` and `cueq-cu13`

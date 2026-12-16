@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 # Copyright (c) 2026 Xiaoyun Yu and ERStream contributors
-"""Compile private producer lowerings against the installed 0.5.0 sources on CPU.
+"""Compile private producer lowerings against the installed 0.6.0 sources on CPU.
 
 These checks exercise source contracts, never launch a CUDA kernel. Numerical
 execution of the generated programs is covered by the separate GPU gate.
@@ -29,11 +29,11 @@ def test_installed_producers_and_private_apis():
     from nvalchemiops.torch.neighbors.neighbor_utils import allocate_cell_list
     from nvalchemiops.torch._warp_op_helpers import scoped_torch_warp_stream
     from nvalchemiops.interactions.electrostatics import pme_factory
-    assert require_installed()['version'] == '0.5.0'
+    assert require_installed()['version'] == '0.6.0'
     for module, name in [(pme, '_pme_reciprocal_space_impl'), *[
             (spline, name) for name in ('_spread_forward_launch', '_batch_spread_forward_launch',
                 '_gather_with_force_forward_launch', '_batch_gather_with_force_forward_launch')]]:
-        assert producer_source(getattr(module, name), name)[1] == '0.5.0'
+        assert producer_source(getattr(module, name), name)[1] == '0.6.0'
     assert spline._PER_ORDER_SPREAD_KERNELS
     assert callable(scoped_torch_warp_stream) and callable(allocate_cell_list)
     assert callable(pme_factory._make_convolve_kernel)

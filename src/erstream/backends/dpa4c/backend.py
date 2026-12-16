@@ -307,7 +307,7 @@ def load_model(path, *, precision='mixed', cueq=None, device='cuda:0', head=None
     if settings.get('checkpoint_sha256') and sha256(path) != settings['checkpoint_sha256']:
         raise ValueError('DPA checkpoint SHA256 assertion failed')
     try:
-        require_installed(settings.get('toolkit_ops','0.5.0'))
+        require_installed(settings.get('toolkit_ops','0.6.0'))
         _, plugin_sources = plugin_identity()
         from deepmd_lr.ase import load_model as upstream_load
     except (ModuleNotFoundError, PackageNotFoundError) as error:
@@ -349,7 +349,7 @@ def load_model(path, *, precision='mixed', cueq=None, device='cuda:0', head=None
         precision_policy=dict(policy='upstream-loader-dtypes' if precision=='mixed' else 'fp64-all-network',
             upstream_loaded_parameter_dtypes=upstream_dtypes,
             **({} if precision == 'mixed' else {'module_precision': 'float64', 'stored_dtypes_source': 'checkpoint'}),parameter_dtypes=counts,geometry_dtype='torch.float64',final_force_bec_dtype='torch.float64'),
-        plugin_source_sha256=plugin_sources,toolkit_source_identity=profile_identity(settings.get('toolkit_ops','0.5.0')))
+        plugin_source_sha256=plugin_sources,toolkit_source_identity=profile_identity(settings.get('toolkit_ops','0.6.0')))
 
 
 @contextmanager

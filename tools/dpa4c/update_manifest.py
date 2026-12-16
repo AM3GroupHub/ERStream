@@ -48,9 +48,9 @@ THIRD_PARTY = {
 
 # Dependency profile and external checkpoints of the DPA4C-ER reference models.
 REFERENCE_PROFILE = {
-    'toolkit_ops': '0.5.0',
+    'toolkit_ops': '0.6.0',
     'deepmd_kit': '3.2.0',
-    'constraints': 'configs/dpa4c/constraints/toolkit-ops-050.txt',
+    'constraints': 'configs/dpa4c/constraints/toolkit-ops-060.txt',
     'model_plugin': {'path': PLUGIN, 'distribution': 'deepmd-lr', 'version': '0.1.0', 'import': 'deepmd_lr'},
     'checkpoints': {
         'sto': {'sha256': 'fa25fd85f32618248e13044809e509e780300d13299368565bf3de6295f528e8',
@@ -105,14 +105,14 @@ def render(manifest: dict) -> str:
 
 
 def build_producers(root: Path, toolkit_root: Path) -> dict:
-    """Pin private APIs from an unpacked 0.5.0 package, without importing it."""
+    """Pin private APIs from an unpacked 0.6.0 package, without importing it."""
     version = next(n.value.value for n in ast.parse((toolkit_root / '__init__.py').read_text()).body
                    if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == '__version__'
                                                        for t in n.targets))
-    if version != '0.5.0':
-        raise ValueError('producer generation requires Toolkit-Ops 0.5.0 sources')
+    if version != '0.6.0':
+        raise ValueError('producer generation requires Toolkit-Ops 0.6.0 sources')
     old = json.loads((root / PRODUCERS).read_text())
-    profile = old['profiles']['0.5.0']
+    profile = old['profiles'][version]
     profile['support'] = 'supported execution profile; independent numerical qualification required'
     files = set(profile['files']) | {
         'math/spline.py', 'torch/_warp_op_helpers.py',
@@ -127,7 +127,7 @@ def build_producers(root: Path, toolkit_root: Path) -> dict:
         spec['decorators'] = [ast.unparse(d) for d in node.decorator_list]
         node.decorator_list = []
         spec['ast_sha256'] = hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
-    old['profiles'] = {'0.5.0': profile}
+    old['profiles'] = {version: profile}
     old['backend_neighbor_sha256'] = sha256(root / 'plugins/deepmd-lr/deepmd_lr/nvalchemi/nlist.py')
     old['head_primer_sha256'] = sha256(root / 'src/erstream/backends/dpa4c/runtime_ops/sto_pme_plan.py')
     return old

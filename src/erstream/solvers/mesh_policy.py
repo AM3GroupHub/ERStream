@@ -7,7 +7,7 @@
 
 ``spacing``: every axis ``ceil(|a_i| / mesh_spacing)``, rounded up to a 7-smooth size (the 0.1 release rule).
 
-``model``: the mesh the model was trained with, resolved for the simulation cell by the mace-er d0403b1 rule
+``model``: the mesh the model was trained with, resolved for the simulation cell by the mace-er a69c08b rule
 (``mace_er.lr.term.pme_mesh(..., follow=True)``; the mace-er ASE calculator's default ``mesh_follow_cell='once'``
 and its MD engine use the same rule), from the checkpoint's ``lr_arguments['reciprocal']``:
 

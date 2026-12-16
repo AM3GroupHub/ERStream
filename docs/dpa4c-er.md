@@ -9,7 +9,7 @@ execution and the GPU gates. General options are in the [user guide](user-guide.
 Use a separate Python 3.12 environment; the DPA4C and MACE dependency pins conflict. From the repository root:
 
 ```bash
-python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/deepmd-lr
+python -m pip install -c configs/dpa4c/constraints/toolkit-ops-060.txt '.[dpa4c]' ./plugins/deepmd-lr
 ```
 
 Install the plugin from that path in the same resolver transaction. ERStream verifies the installed plugin against
@@ -74,7 +74,7 @@ structure). Backend options live in the nested `dpa4c` mapping; unknown keys are
 | `cell_bin_profile` | `None`; `b200` or `rtx5090` selects ERStream's cell-list ceiling of 33554432 cells. |
 | `cell_list_max_nbins` | `None` (the ceiling above); an explicit cap must agree with `cell_bin_profile`. A cap below the natural grid coarsens the cell list (8x more candidate pairs per halving); receipts record `coarsened`. |
 | `cell_counter_budget_bytes` | `None`; optional bound on the two int32 cell-counter arrays, checked before allocation. |
-| `toolkit_ops` | `0.5.0`; the supported Toolkit-Ops profile. |
+| `toolkit_ops` | `0.6.0`; the supported Toolkit-Ops profile. |
 | `charge_spin` | `[Q, 1]`, with Q from the structure's total charge; an explicit Q must agree with it. |
 | `reference_tile_atoms` | `None`; with `execution: reference`, `compress: false` and one GPU, evaluates the reference in sequential spatial tiles (one tile plus O(N) outputs and the PME mesh in memory, at the cost of a second forward). |
 | `multi_gpu` | `false`; `true` selects spatial ranks also for one device. Several explicit `devices` select spatial ranks automatically. |

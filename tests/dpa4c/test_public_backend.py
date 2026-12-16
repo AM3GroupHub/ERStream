@@ -428,7 +428,7 @@ def test_real_backend_stack_with_cpu_plugin_doubles(atoms,tmp_path,monkeypatch,f
         monkeypatch.setattr(backend,'plugin_identity',lambda:(tmp_path,{}))
         pipeline=importlib.import_module('erstream.backends.dpa4c.lr_pipeline_compiler')
         def compile_empty(*a,**k):
-            assert k['config'].toolkit_ops=='0.5.0'
+            assert k['config'].toolkit_ops=='0.6.0'
             return SimpleNamespace(strategies=[],manifest={},source_root=work)
         monkeypatch.setattr(pipeline,'compile_inference_pipeline',compile_empty)
         capacity=importlib.import_module('erstream.backends.dpa4c.lr_pipeline_capacity_catalog')

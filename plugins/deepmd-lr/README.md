@@ -6,7 +6,7 @@ licenses described below.
 
 Upstream: [AM3GroupHub/deepmd-lr](https://github.com/AM3GroupHub/deepmd-lr),
 commit `64ac787bb3f75a9cf7f3d826d4318f42c8b125db`, with ERStream execution
-adaptations retained. Toolkit-Ops 0.5.0 is the supported dependency profile.
+adaptations retained. Toolkit-Ops 0.6.0 is the supported dependency profile.
 
 ## What it provides
 
@@ -31,7 +31,7 @@ transaction and a separate Python 3.12 environment, from the ERStream source
 root:
 
 ```bash
-python -m pip install -c configs/dpa4c/constraints/toolkit-ops-050.txt '.[dpa4c]' ./plugins/deepmd-lr
+python -m pip install -c configs/dpa4c/constraints/toolkit-ops-060.txt '.[dpa4c]' ./plugins/deepmd-lr
 ```
 
 ERStream checks the installed plugin against the per-file hashes recorded in

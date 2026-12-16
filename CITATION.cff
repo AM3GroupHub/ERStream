@@ -30,7 +30,7 @@ references:
   - type: software
     title: mace-er
     repository-code: "https://github.com/AM3GroupHub/mace-er"
-    commit: "d0403b1c7e2b416d946c7e5922b0272069f930ff"
+    commit: "a69c08bd1cafe5ae0ad1a41d6cf40a3cbfbd5c2c"
   - type: software
     title: MACE
     repository-code: "https://github.com/ACEsuit/mace"
@@ -38,4 +38,4 @@ references:
   - type: software
     title: NVIDIA ALCHEMI Toolkit-Ops
     repository-code: "https://github.com/NVIDIA/nvalchemi-toolkit-ops"
-    version: "0.5.0"
+    version: "0.6.0"

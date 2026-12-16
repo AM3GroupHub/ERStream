@@ -12,7 +12,7 @@ license = "MIT AND LGPL-3.0-or-later"
 license-files = ["LICENSE", "LICENSE.ERStream", "COPYING"]
 dependencies = [
     "deepmd-kit==3.2.0",
-    "nvalchemi-toolkit-ops==0.5.0",
+    "nvalchemi-toolkit-ops==0.6.0",
     "torch>=2.11.0",
     # `deepmd_lr.ase` is built on ASE's Calculator, and the partitioned
     # evaluator reads its mass table. 3.29 provides `thermalize_momenta`,
